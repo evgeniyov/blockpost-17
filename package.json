@@ -1,0 +1,26 @@
+{
+  "name": "blockpost-17",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Блокпост-17 — воксельный тактический экшен о выживании отряда в городе во время эпидемии.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "capture": "node scripts/capture.mjs"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/oswald": "^5.2.8",
+    "@fontsource/russo-one": "^5.2.8",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.58.2",
+    "vite": "^8.4.4"
+  }
+}
