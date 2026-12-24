@@ -74,6 +74,10 @@ export class GameUI {
       hqBody: $('hq-body'),
       hqTabs: $('hq-tabs'),
       pause: $('pause-screen'),
+      saves: $('saves-screen'),
+      savesList: $('saves-list'),
+      savesBtn: $('saves-btn'),
+      savesCount: $('saves-count'),
       defeat: $('defeat-screen'),
       loading: $('loading-screen'),
       desktopNote: $('desktop-note'),
@@ -155,11 +159,50 @@ export class GameUI {
       sfx('uiClick');
       this.cb.onResume();
     });
+    $('pause-save-btn').addEventListener('click', () => {
+      sfx('uiPurchase');
+      if (this.cb.onSaveRun) {
+        const res = this.cb.onSaveRun();
+        const btn = $('pause-save-btn');
+        if (btn && res?.ok) {
+          btn.textContent = 'СОХРАНЕНО ✓';
+          window.setTimeout(() => {
+            btn.textContent = 'СОХРАНИТЬ';
+          }, 1500);
+        }
+      }
+    });
     $('pause-menu-btn').addEventListener('click', () => {
       sfx('uiClick');
       this.cb.onExitToMenu();
     });
     $('pause-sound-btn').addEventListener('click', () => this.toggleSound());
+
+    if (this.el.savesBtn) {
+      this.el.savesBtn.addEventListener('click', () => {
+        sfx('uiClick');
+        this.openSaves(this.cb.getSaves ? this.cb.getSaves() : []);
+      });
+    }
+    $('saves-close-btn').addEventListener('click', () => {
+      sfx('uiClick');
+      this.closeSaves();
+    });
+    this.el.savesList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-save-action]');
+      if (!btn) return;
+      const act = btn.dataset.saveAction;
+      const id = btn.dataset.saveId;
+      if (act === 'load' && this.cb.onLoadSave) {
+        sfx('uiClick');
+        this.closeSaves();
+        this.cb.onLoadSave(id);
+      } else if (act === 'delete' && this.cb.onDeleteSave) {
+        sfx('uiClick');
+        const next = this.cb.onDeleteSave(id);
+        this.renderSaves(next);
+      }
+    });
 
     $('defeat-retry').addEventListener('click', () => {
       sfx('uiClick');
@@ -243,10 +286,11 @@ export class GameUI {
   }
 
   setRecords(records) {
-    this.records = { avenue: 0, hospital: 0, ...(records || {}) };
-    for (const id of ['avenue', 'hospital']) {
-      const el = this.el.districtList.querySelector(`[data-rec="${id}"]`);
-      if (el) el.textContent = this.records[id] > 0 ? `ВОЛНА ${pad2(this.records[id])}` : 'НЕТ ДАННЫХ';
+    const base = Object.fromEntries(LEVELS.map((l) => [l.id, 0]));
+    this.records = { ...base, ...(records || {}) };
+    for (const lv of LEVELS) {
+      const el = this.el.districtList.querySelector(`[data-rec="${lv.id}"]`);
+      if (el) el.textContent = this.records[lv.id] > 0 ? `ВОЛНА ${pad2(this.records[lv.id])}` : 'НЕТ ДАННЫХ';
     }
   }
 
@@ -255,12 +299,67 @@ export class GameUI {
     const cards = this.el.districtList.querySelectorAll('.district-card');
     cards.forEach((c) => c.classList.toggle('selected', c.dataset.level === levelId));
     const lv = getLevel(levelId);
+    const idx = Math.max(0, LEVELS.findIndex((l) => l.id === lv.id));
+    const countEl = document.querySelector('.menu-side .side-count');
+    if (countEl) countEl.textContent = `${pad2(idx + 1)} / ${pad2(LEVELS.length)}`;
     if (this.el.startLevelName) this.el.startLevelName.textContent = lv.name.toUpperCase();
     if (notify) this.cb.onSelectLevel(levelId);
   }
 
   selectLevel(levelId, notify = false) {
     this.setSelectedLevel(levelId, notify);
+  }
+
+  setSavesCount(count) {
+    if (this.el.savesCount) this.el.savesCount.textContent = String(count || 0);
+  }
+
+  openSaves(saves) {
+    this.renderSaves(saves);
+    this.el.saves.classList.remove('hidden');
+  }
+
+  closeSaves() {
+    this.el.saves.classList.add('hidden');
+  }
+
+  renderSaves(saves = []) {
+    this.setSavesCount(saves.length);
+    if (!saves.length) {
+      this.el.savesList.innerHTML =
+        '<div class="saves-empty">Сохранённых операций пока нет. Завершите первую волну или нажмите «Сохранить» в штабе или в паузе.</div>';
+      return;
+    }
+    this.el.savesList.innerHTML = saves
+      .map((item) => {
+        const st = item.state || {};
+        const lv = getLevel(st.levelId);
+        const waveNum = st.phase === 'hq' ? st.wave : Math.max(1, (st.wave || 0) + 1);
+        const phaseLabel = st.phase === 'hq' ? `ШТАБ ПОСЛЕ ВОЛНЫ ${pad2(waveNum)}` : `СТАРТ ВОЛНЫ ${pad2(waveNum)}`;
+        const dt = new Date(item.savedAt || Date.now());
+        const dateStr = `${pad2(dt.getDate())}.${pad2(dt.getMonth() + 1)} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+        return `
+          <div class="save-row ${item.auto ? 'auto' : ''}">
+            <div class="save-meta">
+              <div class="save-top">
+                <span class="save-badge ${item.auto ? 'auto' : ''}">${item.auto ? 'АВТО' : 'СЛОТ'}</span>
+                <strong class="save-name">${lv.name}</strong>
+                <span class="save-date">${dateStr}</span>
+              </div>
+              <div class="save-details">
+                <span>${phaseLabel}</span>
+                <span>Детали: <b>${st.scrap ?? 0}</b></span>
+                <span>Убито: <b>${st.kills ?? 0}</b></span>
+                <span>Оружия: <b>${(st.weaponsOwned || []).length}</b></span>
+              </div>
+            </div>
+            <div class="save-actions">
+              <button class="btn btn-primary save-load-btn" type="button" data-save-action="load" data-save-id="${item.id}">ЗАГРУЗИТЬ</button>
+              <button class="btn btn-danger-ghost save-del-btn" type="button" data-save-action="delete" data-save-id="${item.id}">УДАЛИТЬ</button>
+            </div>
+          </div>`;
+      })
+      .join('');
   }
 
   showMenu(records) {
@@ -944,6 +1043,13 @@ export class GameUI {
       if (handlers.onNextWave) handlers.onNextWave();
       return;
     }
+    if (action === 'save-run') {
+      if (this.hq.handlers?.onSaveRun) {
+        const res = this.hq.handlers.onSaveRun();
+        this.showHqToast(res?.ok ? `Сохранено в архив (слотов: ${res.count})` : 'Не удалось сохранить', !res?.ok);
+      }
+      return;
+    }
     if (action === 'exit-menu') {
       sfx('uiClick');
       if (handlers.onExitToMenu) handlers.onExitToMenu();
@@ -1159,7 +1265,12 @@ export class GameUI {
       const dps = Math.round(weaponDps(w));
       const canAfford = s.scrap >= w.price;
       const stats = [
-        { label: 'УРОН/СЕК', value: dps, max: maxDps, text: w.kind === 'flame' ? `${dps} + ожог` : `${dps}` },
+        {
+          label: 'УРОН/СЕК',
+          value: dps,
+          max: maxDps,
+          text: w.kind === 'flame' ? `${dps} + ожог` : w.kind === 'explosive' ? `${dps} (AoE)` : `${dps}`,
+        },
         { label: 'ТЕМП', value: w.fireRate, max: maxRate, text: `${w.fireRate.toFixed(1)}/с` },
         { label: 'МАГАЗИН', value: w.mag, max: maxMag, text: `${w.mag}${w.kind === 'flame' ? ' топл.' : ''}` },
         { label: 'ДАЛЬНОСТЬ', value: w.range, max: maxRange, text: `${w.range} м` },
@@ -1182,6 +1293,7 @@ export class GameUI {
         btn = `<button class="btn-wc ${canAfford ? '' : 'cant-afford'}" type="button" data-action="equip" data-weapon="${w.id}"><span>КУПИТЬ И ВЫДАТЬ</span><span class="cost">${w.price}</span></button>`;
       }
       const holdersText = holders.length ? `У бойцов: <b>${holders.join(', ')}</b>` : 'Ещё ни у кого';
+      const traitHtml = w.trait ? `<div class="wc-trait">${w.trait}</div>` : '';
       return `
         <article class="weapon-card ${equippedOnSelected ? 'equipped' : ''}">
           <div class="wc-head">
@@ -1192,6 +1304,7 @@ export class GameUI {
             </div>
             <div class="wc-price ${owned ? 'owned' : ''}">${owned ? 'В АРСЕНАЛЕ' : 'НЕТ В НАЛИЧИИ'}</div>
           </div>
+          ${traitHtml}
           <p class="wc-desc">${w.desc}</p>
           <div class="wc-stats">${stats}</div>
           <div class="wc-foot">

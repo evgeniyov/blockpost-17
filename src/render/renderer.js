@@ -20,9 +20,13 @@ const TRACER_COLORS = {
   pistol: '#ffe0a8',
   smg: '#ffd28a',
   shotgun: '#ffc47c',
+  carbine: '#fff0c2',
   rifle: '#ffe3b0',
   sniper: '#fff8e6',
+  lmg: '#ffcf76',
   flamer: '#ff9a3a',
+  launcher: '#ff9040',
+  plasma: '#72f4ff',
   turret: '#ffcf8a',
 };
 
@@ -30,9 +34,13 @@ const MUZZLE_COLORS = {
   pistol: '#ffd27a',
   smg: '#ffcf7a',
   shotgun: '#ffb85c',
+  carbine: '#ffe6a8',
   rifle: '#ffd27a',
   sniper: '#fff0c8',
+  lmg: '#ffbe58',
   flamer: '#ff8a3a',
+  launcher: '#ff7a36',
+  plasma: '#6ef2ff',
   turret: '#ffb45c',
 };
 
@@ -40,8 +48,12 @@ const WEAPON_WIDTH = {
   pistol: 0.045,
   smg: 0.04,
   shotgun: 0.032,
+  carbine: 0.06,
   rifle: 0.045,
-  sniper: 0.085,
+  sniper: 0.095,
+  lmg: 0.052,
+  launcher: 0.11,
+  plasma: 0.09,
   turret: 0.04,
 };
 
@@ -49,9 +61,13 @@ const WEAPON_SHAKE = {
   pistol: 0.055,
   smg: 0.03,
   shotgun: 0.22,
+  carbine: 0.11,
   rifle: 0.06,
-  sniper: 0.3,
+  sniper: 0.32,
+  lmg: 0.045,
   flamer: 0.02,
+  launcher: 0.35,
+  plasma: 0.14,
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -147,6 +147,7 @@ export class Simulation {
         walkPhase: 0,
         targetId: null,
         targetTimer: 0,
+        aiAbilityTimer: 0.6 + index * 0.25,
       };
     });
 
@@ -213,7 +214,8 @@ export class Simulation {
     s.reviveCandidate = null;
     s.prepTimer = 0;
     this.rng = mulberry32((this.seed + n * 7919) >>> 0);
-    for (const op of s.operatives) {
+    for (let i = 0; i < s.operatives.length; i += 1) {
+      const op = s.operatives[i];
       const weapon = WEAPONS_BY_ID[op.weaponId];
       op.ammo = weapon.mag;
       op.reloading = false;
@@ -222,6 +224,7 @@ export class Simulation {
       op.targetId = null;
       op.targetTimer = 0;
       op.reviveProgress = 0;
+      op.aiAbilityTimer = 2.2 + i * 0.45;
     }
     this.flow.timer = 0;
     this.emit('waveStart', { wave: n, total: comp.total, boss: comp.boss, bossTier: comp.bossTier });
@@ -529,27 +532,132 @@ export class Simulation {
 
   updateAlly(op, active, slotIndex, dt) {
     const s = this.state;
-    const slot = ALLY_SLOTS[slotIndex % ALLY_SLOTS.length];
+    const weapon = WEAPONS_BY_ID[op.weaponId];
+    const range = effectiveRange(op.def, weapon) * (weapon.kind === 'flame' ? 0.92 : 0.96);
+    const isClose = weapon.kind === 'flame' || weapon.id === 'shotgun';
+    const isLong = weapon.id === 'sniper' || weapon.id === 'carbine' || weapon.id === 'plasma';
+
+    // Ближайший живой враг для тактического позиционирования и разворота строя.
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const enemy of s.enemies) {
+      if (enemy.dead) continue;
+      const d = Math.hypot(enemy.x - op.x, enemy.z - op.z);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = enemy;
+      }
+    }
+
+    // Ось строя: смотрим в сторону угрозы или прицела командира.
+    let fwdX = active.aimDirX;
+    let fwdZ = active.aimDirZ;
+    if (nearest) {
+      const n = normalize(nearest.x - active.x, nearest.z - active.z);
+      if (n.len > 0.1) {
+        fwdX = n.x;
+        fwdZ = n.z;
+      }
+    }
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
+
     let desiredX = op.x;
     let desiredZ = op.z;
-    if (!s.holdPosition) {
-      const t = resolveCircle(this.nav, active.x + slot[0], active.z + slot[1], OP_RADIUS);
+    let dodgingBoss = false;
+
+    // 1. Уклонение от телеграфа удара босса (работает даже при удержании позиции).
+    const boss = s.boss && !s.boss.dead && s.boss.windup > 0 ? s.boss : null;
+    if (boss) {
+      const slamR = (boss.slam?.radius || 3.7) + 1.15;
+      const bdx = op.x - boss.x;
+      const bdz = op.z - boss.z;
+      const bd = Math.hypot(bdx, bdz);
+      if (bd < slamR) {
+        const away = bd > 0.05 ? { x: bdx / bd, z: bdz / bd } : { x: -fwdX, z: -fwdZ };
+        desiredX = boss.x + away.x * (slamR + 0.8);
+        desiredZ = boss.z + away.z * (slamR + 0.8);
+        dodgingBoss = true;
+      }
+    }
+
+    if (!dodgingBoss && !s.holdPosition) {
+      const lateralSign = slotIndex % 3 === 0 ? -1 : slotIndex % 3 === 1 ? 1 : 0;
+      const lateralOffset = lateralSign * 2.35;
+      const forwardOffset = isClose ? 2.6 : isLong ? -1.6 : slotIndex % 3 === 2 ? -1.4 : 0.7;
+
+      // Позиция в повернутой формации вокруг активного бойца.
+      let goalX = active.x + fwdX * forwardOffset + rightX * lateralOffset;
+      let goalZ = active.z + fwdZ * forwardOffset + rightZ * lateralOffset;
+
+      if (nearest) {
+        const distActiveToEnemy = Math.hypot(nearest.x - active.x, nearest.z - active.z);
+        if (isClose && distActiveToEnemy <= range + 9.0) {
+          // Огнемётчик и дробовик выдвигаются вперёд на рабочую дистанцию, не отрываясь далеко от командира.
+          const ideal = Math.max(2.6, range * 0.66);
+          const toOp = normalize(op.x - nearest.x, op.z - nearest.z);
+          const dirX = toOp.len > 0.05 ? toOp.x : -fwdX;
+          const dirZ = toOp.len > 0.05 ? toOp.z : -fwdZ;
+          const pushX = nearest.x + dirX * ideal + rightX * (lateralSign * 1.1);
+          const pushZ = nearest.z + dirZ * ideal + rightZ * (lateralSign * 1.1);
+          const leash = 10.5;
+          const ldx = pushX - active.x;
+          const ldz = pushZ - active.z;
+          const ld = Math.hypot(ldx, ldz);
+          if (ld > leash) {
+            goalX = active.x + (ldx / ld) * leash;
+            goalZ = active.z + (ldz / ld) * leash;
+          } else {
+            goalX = pushX;
+            goalZ = pushZ;
+          }
+        } else if (isLong && nearestDist < 4.5) {
+          // Снайпер и карабин отступают, если враг подошёл вплотную.
+          const away = normalize(op.x - nearest.x, op.z - nearest.z);
+          goalX = op.x + away.x * 3.0;
+          goalZ = op.z + away.z * 3.0;
+        } else if (!isLong && nearestDist > range * 0.92 && distActiveToEnemy <= range + 6.0) {
+          // Средняя дистанция: чуть подшагнуть вперёд, если не хватает дальности.
+          const toEnemy = normalize(nearest.x - op.x, nearest.z - op.z);
+          goalX = active.x + fwdX * 2.2 + rightX * lateralOffset + toEnemy.x * 1.2;
+          goalZ = active.z + fwdZ * 2.2 + rightZ * lateralOffset + toEnemy.z * 1.2;
+        }
+      }
+
+      // Мягкое расхождение между бойцами отряда, чтобы не слипались в одну точку.
+      for (const other of s.operatives) {
+        if (other.id === op.id || other.downed) continue;
+        const sx = op.x - other.x;
+        const sz = op.z - other.z;
+        const sd = Math.hypot(sx, sz);
+        if (sd > 0.01 && sd < 1.35) {
+          const push = (1.35 - sd) * 0.85;
+          goalX += (sx / sd) * push;
+          goalZ += (sz / sd) * push;
+        }
+      }
+
+      const t = resolveCircle(this.nav, goalX, goalZ, OP_RADIUS);
       desiredX = t.x;
       desiredZ = t.z;
+    }
+
+    if (dodgingBoss || !s.holdPosition) {
       const dx = desiredX - op.x;
       const dz = desiredZ - op.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 0.5) {
+      if (dist > 0.45) {
         let dirX = dx / dist;
         let dirZ = dz / dist;
-        if (dist > 1.8 && !hasLos(this.nav, op.x, op.z, desiredX, desiredZ, 0.35)) {
+        if (!dodgingBoss && dist > 1.8 && !hasLos(this.nav, op.x, op.z, desiredX, desiredZ, 0.35)) {
           const flow = this.getFlowFor(op, active);
           if (flow) {
             dirX = flow.x;
             dirZ = flow.z;
           }
         }
-        const step = Math.min(dist, ALLY_SPEED * dt);
+        const speed = dodgingBoss ? ALLY_SPEED * 1.15 : ALLY_SPEED;
+        const step = Math.min(dist, speed * dt);
         const res = resolveCircle(this.nav, op.x + dirX * step, op.z + dirZ * step, OP_RADIUS);
         op.x = res.x;
         op.z = res.z;
@@ -568,9 +676,12 @@ export class Simulation {
       op.moveZ = 0;
     }
 
+    // Автономное применение способностей напарниками.
+    if (s.phase === 'wave') {
+      this.tryAllyAbility(op, dt);
+    }
+
     // Выбор цели и огонь.
-    const weapon = WEAPONS_BY_ID[op.weaponId];
-    const range = effectiveRange(op.def, weapon) * (weapon.kind === 'flame' ? 0.92 : 0.96);
     let target = op.targetId ? s.enemies.find((e) => e.id === op.targetId && !e.dead) : null;
     if (target) {
       const d = Math.hypot(target.x - op.x, target.z - op.z);
@@ -581,7 +692,7 @@ export class Simulation {
     if (!target && op.targetTimer <= 0) {
       target = this.findAllyTarget(op, range);
       op.targetId = target ? target.id : null;
-      op.targetTimer = 0.18 + this.rng() * 0.12;
+      op.targetTimer = 0.16 + this.rng() * 0.1;
     }
 
     if (target) {
@@ -594,12 +705,109 @@ export class Simulation {
       const inRange = dist <= range + target.radius * 0.85;
       if (inRange && !op.reloading && op.fireCooldown <= 0) {
         const base = Math.atan2(dx, dz);
-        const jitter = (this.rng() - 0.5) * (weapon.id === 'sniper' ? 0.03 : 0.095);
+        const jitter = (this.rng() - 0.5) * (weapon.id === 'sniper' || weapon.id === 'plasma' ? 0.025 : 0.085);
         const a = base + jitter;
         this.fireWeapon(op, Math.sin(a), Math.cos(a), 'ai');
       }
     } else if (!op.reloading && op.ammo < weapon.mag * 0.35) {
       this.startReload(op);
+    }
+  }
+
+  tryAllyAbility(op, dt) {
+    const s = this.state;
+    if (op.downed || op.abilityCooldown > 0) return;
+    op.aiAbilityTimer = (op.aiAbilityTimer ?? 0) - dt;
+    if (op.aiAbilityTimer > 0) return;
+    op.aiAbilityTimer = 0.45 + this.rng() * 0.25;
+
+    const abilityId = op.def.ability.id;
+    const livingEnemies = s.enemies.filter((e) => !e.dead);
+    if (livingEnemies.length === 0 && abilityId !== 'medkit') return;
+
+    if (abilityId === 'medkit') {
+      const anyDowned = s.operatives.some((o) => o.downed);
+      const anyLow = s.operatives.some((o) => !o.downed && o.hp / o.maxHp < 0.55);
+      const livingOps = s.operatives.filter((o) => !o.downed);
+      const avgHp = livingOps.length
+        ? livingOps.reduce((acc, o) => acc + o.hp / o.maxHp, 0) / livingOps.length
+        : 1;
+      if (anyDowned || anyLow || avgHp < 0.68) {
+        this.useAbilityFor(op, op.x, op.z);
+      }
+      return;
+    }
+
+    if (abilityId === 'grenade') {
+      const tuning = ABILITY_TUNING.grenade;
+      let bestTarget = null;
+      let bestScore = 0;
+      for (const e of livingEnemies) {
+        const d = Math.hypot(e.x - op.x, e.z - op.z);
+        if (d < 2.2 || d > tuning.maxRange) continue;
+        let count = 0;
+        for (const other of livingEnemies) {
+          if (Math.hypot(other.x - e.x, other.z - e.z) <= tuning.radius * 0.9) {
+            count += other.boss ? 3 : other.type === 'brute' ? 2 : 1;
+          }
+        }
+        if (count > bestScore) {
+          bestScore = count;
+          bestTarget = e;
+        }
+      }
+      if (bestTarget && bestScore >= 3) {
+        this.useAbilityFor(op, bestTarget.x, bestTarget.z);
+      }
+      return;
+    }
+
+    if (abilityId === 'turret') {
+      if (s.turrets.length > 0) return;
+      if (livingEnemies.length < 4 && !(s.boss && !s.boss.dead)) return;
+      let nearest = livingEnemies[0];
+      let bestD = Infinity;
+      for (const e of livingEnemies) {
+        const d = Math.hypot(e.x - op.x, e.z - op.z);
+        if (d < bestD) {
+          bestD = d;
+          nearest = e;
+        }
+      }
+      const n = normalize(nearest.x - op.x, nearest.z - op.z);
+      const aimX = op.x + (n.len > 0.05 ? n.x : 0) * 2.6;
+      const aimZ = op.z + (n.len > 0.05 ? n.z : -1) * 2.6;
+      this.useAbilityFor(op, aimX, aimZ);
+      return;
+    }
+
+    if (abilityId === 'rail') {
+      const tuning = ABILITY_TUNING.rail;
+      let best = null;
+      let bestScore = 0;
+      for (const e of livingEnemies) {
+        const d = Math.hypot(e.x - op.x, e.z - op.z);
+        if (d > tuning.range || !hasLos(this.nav, op.x, op.z, e.x, e.z, 0.3)) continue;
+        const dx = (e.x - op.x) / Math.max(0.01, d);
+        const dz = (e.z - op.z) / Math.max(0.01, d);
+        let score = e.boss ? 4 : e.type === 'brute' ? 3 : e.type === 'spitter' ? 2 : 1;
+        for (const other of livingEnemies) {
+          if (other.id === e.id) continue;
+          const rx = other.x - op.x;
+          const rz = other.z - op.z;
+          const t = rx * dx + rz * dz;
+          if (t < 0 || t > tuning.range) continue;
+          const perp = Math.abs(rx * dz - rz * dx);
+          if (perp <= tuning.halfWidth + other.radius * 0.5) score += 1;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = e;
+        }
+      }
+      if (best && bestScore >= 2) {
+        this.useAbilityFor(op, best.x, best.z);
+      }
     }
   }
 
@@ -714,7 +922,59 @@ export class Simulation {
       return;
     }
 
+    if (weapon.kind === 'explosive') {
+      const baseAngle = Math.atan2(dirX, dirZ);
+      const a = baseAngle + (this.rng() * 2 - 1) * weapon.spread;
+      const dx = Math.sin(a);
+      const dz = Math.cos(a);
+      const world = rayWorld(this.nav, op.x, op.z, dx, dz, range);
+      const maxT = world.hit ? Math.max(0.25, world.t) : range;
+      const candidates = this.traceEnemies(op.x, op.z, dx, dz, maxT);
+      const firstHit = candidates[0] || null;
+      const impactT = firstHit ? Math.max(0.25, firstHit.t) : maxT;
+      const hitX = op.x + dx * impactT;
+      const hitZ = op.z + dz * impactT;
+      const splashR = weapon.splashRadius || 3.0;
+      const heavyMult = weapon.heavyMult || 1;
+      for (const enemy of s.enemies) {
+        if (enemy.dead) continue;
+        const ex = enemy.x - hitX;
+        const ez = enemy.z - hitZ;
+        const d = Math.hypot(ex, ez);
+        if (d > splashR + enemy.radius) continue;
+        const falloff = 1 - 0.45 * Math.min(1, d / Math.max(0.1, splashR + enemy.radius));
+        const mult = enemy.boss || enemy.type === 'brute' ? heavyMult : 1;
+        const k = d > 0.05 ? 1 / d : 1;
+        this.applyDamage(enemy, baseDamage * falloff * mult, {
+          source: source === 'op' ? 'weapon' : 'ai',
+          sourceOpId: op.id,
+          dirX: d > 0.05 ? ex * k : dx,
+          dirZ: d > 0.05 ? ez * k : dz,
+          knockback: weapon.knockback * falloff,
+          weaponId: weapon.id,
+          byPlayer: source === 'op',
+        });
+      }
+      rays.push({ toX: hitX, toZ: hitZ, hit: true, world: world.hit && !firstHit });
+      this.emit('explosion', { x: hitX, z: hitZ, radius: splashR, sourceOpId: op.id });
+      this.emit('shot', {
+        opId: op.id,
+        weaponId: weapon.id,
+        source,
+        fromX: op.x,
+        fromZ: op.z,
+        dirX: dx,
+        dirZ: dz,
+        range: impactT,
+        flame: false,
+        rays,
+      });
+      if (op.ammo <= 0) this.startReload(op);
+      return;
+    }
+
     const baseAngle = Math.atan2(dirX, dirZ);
+    const heavyMult = weapon.heavyMult || 1;
     for (let i = 0; i < weapon.pellets; i += 1) {
       const offset = (this.rng() * 2 - 1) * weapon.spread;
       const a = baseAngle + offset;
@@ -733,7 +993,8 @@ export class Simulation {
         endT = Math.max(0.1, cand.t);
         hitEnemy = true;
         hits += 1;
-        this.applyDamage(enemy, baseDamage, {
+        const mult = enemy.boss || enemy.type === 'brute' ? heavyMult : 1;
+        this.applyDamage(enemy, baseDamage * mult, {
           source: source === 'op' ? 'weapon' : 'ai',
           sourceOpId: op.id,
           dirX: dx,
@@ -1611,8 +1872,11 @@ export class Simulation {
   // ── Способности ────────────────────────────────────────────────────────────
 
   useAbility() {
+    return this.useAbilityFor(this.activeOp, this.state.lastAimX, this.state.lastAimZ);
+  }
+
+  useAbilityFor(op, targetAimX, targetAimZ) {
     const s = this.state;
-    const op = this.activeOp;
     if (!op || op.downed) return { ok: false, reason: 'downed' };
     if (s.phase !== 'wave') return { ok: false, reason: 'phase' };
     if (op.abilityCooldown > 0) return { ok: false, reason: 'cooldown', remaining: op.abilityCooldown };
@@ -1625,8 +1889,10 @@ export class Simulation {
     const maxCd = abilityCooldown(op.def, op.upgrades);
     op.abilityCooldown = maxCd;
 
-    const aimDx = s.lastAimX - op.x;
-    const aimDz = s.lastAimZ - op.z;
+    const aimX = Number.isFinite(targetAimX) ? targetAimX : s.lastAimX;
+    const aimZ = Number.isFinite(targetAimZ) ? targetAimZ : s.lastAimZ;
+    const aimDx = aimX - op.x;
+    const aimDz = aimZ - op.z;
     const aimLen = Math.hypot(aimDx, aimDz);
     let dx = aimLen > 0.4 ? aimDx / aimLen : op.aimDirX;
     let dz = aimLen > 0.4 ? aimDz / aimLen : op.aimDirZ;
@@ -1961,6 +2227,98 @@ export class Simulation {
       abilityMaxCooldown: abilityCooldown(op.def, op.upgrades),
       abilityPower: abilityPower(op.def, op.upgrades),
     };
+  }
+
+  exportSave() {
+    const s = this.state;
+    const isHq = s.phase === 'hq' || s.phase === 'intermission';
+    return {
+      v: 1,
+      levelId: s.levelId,
+      seed: s.seed,
+      phase: isHq ? 'hq' : 'prep',
+      wave: isHq ? s.wave : Math.max(0, s.wave - (s.phase === 'wave' ? 1 : 0)),
+      displayWave: Math.max(1, s.wave || 1),
+      time: Math.round(s.time * 10) / 10,
+      scrap: s.scrap,
+      totalScrapEarned: s.totalScrapEarned,
+      kills: s.kills,
+      bossKills: s.bossKills,
+      damageDealt: Math.round(s.damageDealt),
+      shotsFired: s.shotsFired,
+      activeId: s.activeId,
+      holdPosition: !!s.holdPosition,
+      weaponsOwned: [...s.weaponsOwned],
+      shelter: { ...s.shelter },
+      operatives: s.operatives.map((o) => ({
+        id: o.id,
+        hp: Math.round(o.hp),
+        downed: !!o.downed,
+        weaponId: o.weaponId,
+        upgrades: { ...o.upgrades },
+      })),
+    };
+  }
+
+  loadSave(data) {
+    if (!data || typeof data !== 'object') return false;
+    this.startRun({ seed: Number.isFinite(data.seed) ? data.seed >>> 0 : this.seed });
+    const s = this.state;
+    const owned = Array.isArray(data.weaponsOwned)
+      ? data.weaponsOwned.filter((id) => !!WEAPONS_BY_ID[id])
+      : ['pistol'];
+    if (!owned.includes('pistol')) owned.unshift('pistol');
+    s.weaponsOwned = [...new Set(owned)];
+    s.shelter = {
+      medbay: clamp(Number(data.shelter?.medbay) || 0, 0, GAME.shelterMaxLevel),
+      armor: clamp(Number(data.shelter?.armor) || 0, 0, GAME.shelterMaxLevel),
+      weapons: clamp(Number(data.shelter?.weapons) || 0, 0, GAME.shelterMaxLevel),
+    };
+    const savedOps = new Map((Array.isArray(data.operatives) ? data.operatives : []).map((o) => [o.id, o]));
+    for (const op of s.operatives) {
+      const saved = savedOps.get(op.id);
+      if (saved) {
+        op.upgrades = {
+          damage: clamp(Number(saved.upgrades?.damage) || 0, 0, GAME.upgradeMaxLevel),
+          armor: clamp(Number(saved.upgrades?.armor) || 0, 0, GAME.upgradeMaxLevel),
+          reload: clamp(Number(saved.upgrades?.reload) || 0, 0, GAME.upgradeMaxLevel),
+          ability: clamp(Number(saved.upgrades?.ability) || 0, 0, GAME.upgradeMaxLevel),
+        };
+        op.weaponId = WEAPONS_BY_ID[saved.weaponId] && s.weaponsOwned.includes(saved.weaponId) ? saved.weaponId : 'pistol';
+        op.maxHp = operativeMaxHp(op.def, op.upgrades, s.shelter);
+        op.downed = data.phase === 'hq' ? false : !!saved.downed;
+        const rawHp = Number.isFinite(saved.hp) ? saved.hp : op.maxHp;
+        op.hp = op.downed ? 0 : clamp(Math.round(rawHp), 1, op.maxHp);
+      } else {
+        op.maxHp = operativeMaxHp(op.def, op.upgrades, s.shelter);
+        op.hp = op.maxHp;
+      }
+      const w = WEAPONS_BY_ID[op.weaponId];
+      op.ammo = w.mag;
+      op.reloading = false;
+      op.reloadTimer = 0;
+      op.fireCooldown = 0;
+      op.abilityCooldown = 0;
+    }
+    if (s.operatives.every((o) => o.downed)) {
+      s.operatives[0].downed = false;
+      s.operatives[0].hp = Math.max(1, Math.round(s.operatives[0].maxHp * GAME.downedHealFrac));
+    }
+    const active = s.operatives.find((o) => o.id === data.activeId && !o.downed) || s.operatives.find((o) => !o.downed);
+    s.activeId = active ? active.id : s.operatives[0].id;
+    s.holdPosition = !!data.holdPosition;
+    s.wave = Math.max(0, Math.floor(Number(data.wave) || 0));
+    s.phase = data.phase === 'hq' ? 'hq' : 'prep';
+    s.prepTimer = s.phase === 'prep' ? GAME.prepTimeNext : 0;
+    s.time = Math.max(0, Number(data.time) || 0);
+    s.scrap = Math.max(0, Math.floor(Number(data.scrap) || 0));
+    s.totalScrapEarned = Math.max(s.scrap, Math.floor(Number(data.totalScrapEarned) || 0));
+    s.kills = Math.max(0, Math.floor(Number(data.kills) || 0));
+    s.bossKills = Math.max(0, Math.floor(Number(data.bossKills) || 0));
+    s.damageDealt = Math.max(0, Number(data.damageDealt) || 0);
+    s.shotsFired = Math.max(0, Math.floor(Number(data.shotsFired) || 0));
+    this.events = [];
+    return true;
   }
 
   // Компактный снимок для отладки, e2e-бота и внешних проверок.

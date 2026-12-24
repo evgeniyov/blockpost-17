@@ -79,11 +79,14 @@
           </div>
 
           <div class="menu-side">
-            <div class="side-label"><span>ВЫБОР РАЙОНА</span><span>02 / 02</span></div>
+            <div class="side-label"><span>ВЫБОР РАЙОНА</span><span class="side-count">01 / 05</span></div>
             <div id="district-list" class="district-list"></div>
             <button id="start-btn" class="btn btn-primary btn-start" type="button">
               <span class="btn-kicker">РАЙОН: <b id="start-level-name">ПРОСПЕКТ СТРОИТЕЛЕЙ</b></span>
               <span class="btn-main">НАЧАТЬ ОПЕРАЦИЮ <span class="btn-arrow"></span></span>
+            </button>
+            <button id="saves-btn" class="btn btn-ghost btn-saves" type="button">
+              <span>СОХРАНЕНИЯ</span><span id="saves-count" class="saves-badge">0</span>
             </button>
             <div class="side-foot">
               <span><i class="tick"></i> Бесконечные волны</span>
@@ -252,7 +255,7 @@
               <span class="hq-tab-index">01</span> ОТРЯД <span class="hq-tab-count" id="hq-count-squad">4</span>
             </button>
             <button class="hq-tab" type="button" role="tab" aria-selected="false" data-action="tab" data-tab="arsenal">
-              <span class="hq-tab-index">02</span> АРСЕНАЛ <span class="hq-tab-count" id="hq-count-arsenal">6</span>
+              <span class="hq-tab-index">02</span> АРСЕНАЛ <span class="hq-tab-count" id="hq-count-arsenal">10</span>
             </button>
             <button class="hq-tab" type="button" role="tab" aria-selected="false" data-action="tab" data-tab="shelter">
               <span class="hq-tab-index">03</span> УБЕЖИЩЕ <span class="hq-tab-count" id="hq-count-shelter">3</span>
@@ -265,6 +268,7 @@
           <footer class="hq-footer">
             <div class="hq-tip"><span class="tip-mark">i</span> <span id="hq-tip-text">Улучшай бойцов и оружие перед следующей волной. Раненые подняты, боезапас пополнен.</span></div>
             <div class="hq-footer-actions">
+              <button class="btn btn-ghost hq-save" type="button" data-action="save-run">СОХРАНИТЬ</button>
               <button class="btn btn-ghost hq-leave" type="button" data-action="exit-menu">В МЕНЮ</button>
               <button class="btn btn-primary btn-next" type="button" data-action="next-wave">
                 <span class="btn-kicker" id="hq-next-kicker-2">ГОТОВНОСТЬ К ВОЛНЕ 02</span>
@@ -309,9 +313,26 @@
           </div>
           <div class="pause-actions">
             <button id="resume-btn" class="btn btn-primary" type="button">ПРОДОЛЖИТЬ БОЙ <span class="btn-arrow"></span></button>
+            <button id="pause-save-btn" class="btn btn-ghost" type="button">СОХРАНИТЬ</button>
             <button id="pause-sound-btn" class="btn btn-ghost" type="button">ЗВУК: ВКЛ</button>
             <button id="pause-menu-btn" class="btn btn-danger-ghost" type="button">В МЕНЮ</button>
           </div>
+        </div>
+      </section>
+
+      <!-- СОХРАНЕНИЯ -->
+      <section id="saves-screen" class="overlay-screen hidden" aria-label="Сохранения">
+        <div class="overlay-shade"></div>
+        <div class="saves-card">
+          <div class="saves-head">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> АРХИВ ОПЕРАЦИЙ · СЕКТОР 17</div>
+              <h2 class="pause-title">СОХРАНЕНИЯ</h2>
+            </div>
+            <button id="saves-close-btn" class="btn btn-ghost" type="button">ЗАКРЫТЬ</button>
+          </div>
+          <p class="pause-sub">Автосохранение обновляется после каждой волны в штабе. Ручные слоты можно создавать в штабе и в паузе.</p>
+          <div id="saves-list" class="saves-list"></div>
         </div>
       </section>
 

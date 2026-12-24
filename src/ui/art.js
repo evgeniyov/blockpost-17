@@ -172,6 +172,14 @@ const WEAPON_PATHS = {
     '<path d="M1 11 7 7l4 2h12l2 3h-6v7h-6v-6h-2l-2 4H5l1-6H1Z" fill="currentColor"/><path d="M25 11h26v4H25z" fill="currentColor"/><path d="M43 12h13v2H43z" fill="currentColor"/><path d="M27 15h5v8h-5z" fill="currentColor"/><path d="M31 10h9v2h-9z" fill="#0b1114" opacity=".45"/>',
   sniper:
     '<path d="M1 12 7 8l4 2h15v5h-6v6h-6v-6h-2l-2 4H5l1-5H1Z" fill="currentColor"/><path d="M26 11h27v4H26z" fill="currentColor"/><path d="M49 12h11v2H49z" fill="currentColor"/><path d="M31 7h13v5H31z" fill="currentColor"/><path d="M35 8h5v2h-5z" fill="#0b1114" opacity=".55"/><path d="M29 15h4v7h-4z" fill="currentColor"/>',
+  carbine:
+    '<path d="M2 12 8 8l12 2h25v4H25l-2 4h-6l-1-4h-3l-2 4H6l1-4H2Z" fill="currentColor"/><path d="M44 11h14v2H44z" fill="currentColor"/><path d="M25 8h11v3H25z" fill="currentColor"/><path d="M28 14h4v7h-4z" fill="currentColor"/>',
+  lmg:
+    '<path d="M2 10 8 8h16v6h-2v2h-6l-2 4H7l1-5H2Z" fill="currentColor"/><path d="M22 9h28v5H22z" fill="currentColor"/><path d="M48 10h12v3H48z" fill="currentColor"/><path d="M26 14h10v9H26z" fill="currentColor"/><path d="M30 6h12v3H30z" fill="#0b1114" opacity=".45"/>',
+  launcher:
+    '<path d="M3 11 9 8h13v7h-5l-2 4H9l1-4H3Z" fill="currentColor"/><circle cx="29" cy="14" r="6" fill="currentColor"/><path d="M34 10h21v6H34z" fill="currentColor"/><path d="M55 9h4v8h-4z" fill="#ffb84a"/>',
+  plasma:
+    '<path d="M2 12 8 8h17v6h-4l-2 5h-6l-1-5H2Z" fill="currentColor"/><path d="M25 9h28v3H25zM25 14h28v3H25z" fill="currentColor"/><path d="M27 12h31v2H27z" fill="#6ef2ff"/><path d="M27 17h6v6h-6z" fill="#6ef2ff"/>',
   flamer:
     '<path d="M3 11 9 7h15v8H16l-1 3H9l-2-3H3Z" fill="currentColor"/><path d="M24 10h16v6H24z" fill="currentColor"/><path d="M40 11h12l3 3h-5l-2 3h-8z" fill="currentColor"/><path d="M27 16h9v7h-9z" fill="currentColor"/><path d="M51 12h4v2h-4zM56 10h3v5h-3z" fill="#ffb84a"/>',
 };
@@ -230,7 +238,7 @@ export function levelMiniSvg(level) {
   // Рамка и метки.
   out += `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" fill="none" stroke="#3a4a50" stroke-width="1.4"/>`;
   out += `<path d="M2 18V2h16M${w - 18} 2h16v16M${w - 2} ${h - 18}v16h-16M18 ${h - 2}H2v-16" fill="none" stroke="#ffb84a" stroke-width="2" opacity=".7"/>`;
-  out += `<text x="${w - 12}" y="${h - 12}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#7f9399">${level.code} / ${level.id === 'avenue' ? '42×23' : '35×22'} М</text>`;
+  out += `<text x="${w - 12}" y="${h - 12}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#7f9399">${level.code} / ${Math.round(b.maxX - b.minX)}×${Math.round(b.maxZ - b.minZ)} М</text>`;
   out += '</svg>';
   return out;
 }

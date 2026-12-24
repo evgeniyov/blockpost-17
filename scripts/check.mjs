@@ -88,7 +88,7 @@ ok(/styles\.css/.test(read('src/main.js')), 'main.js не импортирует
 
 // 3. Данные игры.
 ok(OPERATIVES.length === 4, `ожидалось 4 бойца, найдено ${OPERATIVES.length}`);
-ok(WEAPONS.length === 6, `ожидалось 6 стволов, найдено ${WEAPONS.length}`);
+ok(WEAPONS.length === 10, `ожидалось 10 стволов, найдено ${WEAPONS.length}`);
 ok(LEVELS.length >= 2, `ожидалось минимум 2 района, найдено ${LEVELS.length}`);
 ok(Object.keys(ENEMIES).length >= 4, 'мало типов заражённых');
 ok(!!ENEMIES.boss && ENEMIES.boss.boss === true, 'нет босса');

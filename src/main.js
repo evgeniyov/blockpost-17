@@ -2,7 +2,7 @@
 
 import './styles.css';
 import { Simulation } from './game/sim.js';
-import { getLevel } from './game/levels.js';
+import { LEVELS, LEVELS_BY_ID, getLevel } from './game/levels.js';
 import { GAME, WEAPONS_BY_ID } from './game/config.js';
 import { GameRenderer } from './render/renderer.js';
 import { GameUI } from './ui/ui.js';
@@ -10,19 +10,20 @@ import { createAudioManager } from './audio.js';
 
 const RECORDS_KEY = 'blockpost17.records.v1';
 const LEVEL_KEY = 'blockpost17.level.v1';
+const SAVES_KEY = 'blockpost17.saves.v1';
+const MAX_SAVES = 30;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const $ = (id) => document.getElementById(id);
 
 function loadRecords() {
+  const base = Object.fromEntries(LEVELS.map((l) => [l.id, 0]));
   try {
     const raw = JSON.parse(localStorage.getItem(RECORDS_KEY) || '{}');
-    return {
-      avenue: Math.max(0, Number(raw.avenue) || 0),
-      hospital: Math.max(0, Number(raw.hospital) || 0),
-    };
+    for (const lv of LEVELS) base[lv.id] = Math.max(0, Number(raw[lv.id]) || 0);
+    return base;
   } catch {
-    return { avenue: 0, hospital: 0 };
+    return base;
   }
 }
 
@@ -37,7 +38,7 @@ function saveRecords(records) {
 function loadLevelId() {
   try {
     const v = localStorage.getItem(LEVEL_KEY);
-    return v === 'hospital' || v === 'avenue' ? v : 'avenue';
+    return LEVELS_BY_ID[v] ? v : 'avenue';
   } catch {
     return 'avenue';
   }
@@ -48,6 +49,25 @@ function saveLevelId(id) {
     localStorage.setItem(LEVEL_KEY, id);
   } catch {
     /* ignore */
+  }
+}
+
+function loadSaves() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVES_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item) => item && item.id && item.state && LEVELS_BY_ID[item.state.levelId]);
+  } catch {
+    return [];
+  }
+}
+
+function writeSaves(list) {
+  try {
+    localStorage.setItem(SAVES_KEY, JSON.stringify(list.slice(0, MAX_SAVES)));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -120,10 +140,17 @@ async function boot() {
           audio.play('shoot_turret', { volume: 0.34 });
         } else if (e.weaponId === 'flamer') {
           audio.play('shoot_flamer', { volume: e.source === 'op' ? 0.46 : 0.2 });
+        } else if (e.weaponId === 'launcher') {
+          audio.play('grenade_throw', { volume: e.source === 'op' ? 0.65 : 0.3, pitch: 0.78 });
+        } else if (e.weaponId === 'plasma') {
+          audio.play('ability_rail', { volume: e.source === 'op' ? 0.45 : 0.2, pitch: 1.35 });
         } else {
-          audio.play(`shoot_${e.weaponId}`, {
+          const soundMap = { carbine: 'shoot_sniper', lmg: 'shoot_rifle' };
+          const sfxName = soundMap[e.weaponId] || `shoot_${e.weaponId}`;
+          const basePitch = e.weaponId === 'carbine' ? 1.24 : e.weaponId === 'lmg' ? 0.86 : 1;
+          audio.play(sfxName, {
             volume: e.source === 'op' ? 0.62 : 0.28,
-            pitch: e.source === 'op' ? 1 : 0.92 + Math.random() * 0.12,
+            pitch: e.source === 'op' ? basePitch : basePitch * (0.92 + Math.random() * 0.12),
           });
         }
         break;
@@ -251,6 +278,9 @@ async function boot() {
     onNextWave() {
       startNextWave();
     },
+    onSaveRun() {
+      return createSaveSlot(false);
+    },
     onExitToMenu() {
       exitToMenu();
     },
@@ -285,6 +315,10 @@ async function boot() {
     },
     onPause: () => pauseGame(),
     onResume: () => resumeGame(),
+    onSaveRun: () => createSaveSlot(false),
+    getSaves: () => loadSaves(),
+    onLoadSave: (saveId) => loadRunFromSave(saveId),
+    onDeleteSave: (saveId) => deleteSaveSlot(saveId),
     onExitToMenu: () => exitToMenu(),
     onRetry: () => startRun(app.levelId),
     onToggleSound: () => {
@@ -324,11 +358,11 @@ async function boot() {
   }
 
   function startRun(levelId) {
-    const id = levelId === 'hospital' ? 'hospital' : 'avenue';
-    const level = getLevel(id);
+    const level = getLevel(levelId);
+    const id = level.id;
     audio.unlock();
     try {
-      audio.setTheme(id === 'hospital' ? 'hospital' : 'avenue');
+      audio.setTheme(id === 'hospital' || id === 'depot' ? 'hospital' : 'avenue');
     } catch {
       /* ignore */
     }
@@ -356,6 +390,71 @@ async function boot() {
     updateAim();
   }
 
+  function createSaveSlot(auto = false) {
+    if (!app.sim) return { ok: false, count: loadSaves().length };
+    const list = loadSaves();
+    const entry = {
+      id: auto ? 'auto' : `slot-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      auto: !!auto,
+      savedAt: Date.now(),
+      state: app.sim.exportSave(),
+    };
+    const filtered = auto ? list.filter((s) => !s.auto) : list;
+    const next = auto ? [entry, ...filtered] : [entry, ...filtered];
+    const ok = writeSaves(next);
+    ui.setSavesCount(next.length);
+    return { ok, id: entry.id, count: next.length };
+  }
+
+  function deleteSaveSlot(saveId) {
+    const next = loadSaves().filter((s) => s.id !== saveId);
+    writeSaves(next);
+    ui.setSavesCount(next.length);
+    return next;
+  }
+
+  function loadRunFromSave(saveId) {
+    const slot = loadSaves().find((s) => s.id === saveId);
+    if (!slot || !slot.state) return false;
+    const level = getLevel(slot.state.levelId);
+    const id = level.id;
+    audio.unlock();
+    try {
+      audio.setTheme(id === 'hospital' || id === 'depot' ? 'hospital' : 'avenue');
+    } catch {
+      /* ignore */
+    }
+    app.levelId = id;
+    saveLevelId(id);
+    window.clearTimeout(app.defeatThemeTimer);
+    app.sim = new Simulation(level, { seed: slot.state.seed });
+    app.sim.loadSave(slot.state);
+    app.firing = false;
+    app.keys.clear();
+    app.intermissionWait = 0;
+    app.pointer.moved = false;
+    const active = app.sim.activeOp;
+    app.aim.x = active.x;
+    app.aim.z = active.z - 6;
+    ui.setSelectedLevel(id, false);
+    ui.hideDefeat();
+    ui.hidePause();
+    renderer.startRun(app.sim);
+    ui.showGame(app.sim, level);
+    if (app.sim.state.phase === 'hq') {
+      app.mode = 'hq';
+      ui.openHQ(app.sim, hqHandlers);
+      audio.setIntensity(0.1);
+    } else {
+      app.mode = 'game';
+      ui.showBanner(`${level.code} • ЗАГРУЗКА`, `ВОЛНА ${String(app.sim.state.wave + 1).padStart(2, '0')}`, 'ПРОДОЛЖЕНИЕ ОПЕРАЦИИ', '', 1900);
+      audio.setIntensity(intensityForWave(app.sim.state.wave + 1));
+    }
+    app.last = performance.now();
+    updateAim();
+    return true;
+  }
+
   function openHQ() {
     if (!app.sim || app.mode !== 'game') return;
     app.firing = false;
@@ -363,6 +462,7 @@ async function boot() {
     app.sim.openHQ();
     app.sim.drainEvents();
     app.mode = 'hq';
+    createSaveSlot(true);
     ui.openHQ(app.sim, hqHandlers);
     audio.setIntensity(0.1);
     app.last = performance.now();
@@ -447,7 +547,10 @@ async function boot() {
 
   function onKeyDown(e) {
     if (e.code === 'Escape') {
-      if (app.mode === 'game') {
+      if (!ui.el.saves.classList.contains('hidden')) {
+        e.preventDefault();
+        ui.closeSaves();
+      } else if (app.mode === 'game') {
         e.preventDefault();
         pauseGame();
       } else if (app.mode === 'pause') {
@@ -636,6 +739,7 @@ async function boot() {
   // ── Старт ──────────────────────────────────────────────────────────────────
 
   ui.setRecords(app.records);
+  ui.setSavesCount(loadSaves().length);
   ui.setSelectedLevel(app.levelId, false);
   ui.setSoundState(audio.isMuted());
   renderer.showMenu(getLevel(app.levelId));

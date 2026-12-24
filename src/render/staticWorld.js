@@ -1369,8 +1369,15 @@ function addTires(prop, ctx) {
 function addBackdrop(ctx) {
   const { level, theme, solid, emis } = ctx;
   const isHospital = level.id === 'hospital';
-  const rng = mulberry32(isHospital ? 90210 : 17017);
-  const walls = isHospital ? ['#162126', '#1a272c', '#132025', '#1d2b31'] : ['#192329', '#1c282f', '#162127', '#202b31'];
+  const isDay = !!theme.daylight;
+  const rng = mulberry32(isHospital ? 90210 : level.id === 'market' ? 31415 : level.id === 'depot' ? 27182 : level.id === 'park' ? 16180 : 17017);
+  const walls = isDay
+    ? level.id === 'depot'
+      ? ['#47342e', '#523b33', '#3e2d29', '#5a4238']
+      : ['#546672', '#5f707b', '#4b5d69', '#677781']
+    : isHospital
+      ? ['#162126', '#1a272c', '#132025', '#1d2b31']
+      : ['#192329', '#1c282f', '#162127', '#202b31'];
   const blocks = [];
   // Дальний северный ряд.
   for (let i = 0; i < 8; i += 1) {

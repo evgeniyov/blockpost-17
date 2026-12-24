@@ -943,3 +943,120 @@ test('зажатый в угол плевун при отступлении не
   assert.equal(spitter.stuckTime, 0, 'отступающий плевун не должен накапливать stuckTime');
   assert.equal(spitter.lastUnstickAt, undefined, 'unstickEnemy не должен вызываться');
 });
+
+test('снайперка пробивает 4 цели и наносит +50% урона по громиле/боссу', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  silenceAll(sim);
+  const osa = sim.getOp('osa');
+  sim.state.weaponsOwned.push('sniper');
+  osa.weaponId = 'sniper';
+  osa.ammo = 5;
+  osa.x = 0;
+  osa.z = 3.2;
+  sim.selectOperative('osa');
+  const brute = sim.spawnEnemy('brute', false);
+  brute.x = 0;
+  brute.z = -3.0;
+  brute.hp = 1000;
+  brute.maxHp = 1000;
+  const w1 = sim.spawnEnemy('walker', false);
+  w1.x = 0;
+  w1.z = -5.0;
+  const w2 = sim.spawnEnemy('walker', false);
+  w2.x = 0;
+  w2.z = -6.5;
+  const w3 = sim.spawnEnemy('walker', false);
+  w3.x = 0;
+  w3.z = -8.0;
+  sim.drainEvents();
+
+  sim.fireWeapon(osa, 0, -1, 'op');
+  const expectedBruteDmg = 195 * osa.def.damageMult * 1.5;
+  assert.ok(1000 - brute.hp >= expectedBruteDmg - 1, `ожидался бонус +50% по громиле, получено ${1000 - brute.hp}`);
+  assert.equal(w1.dead, true, '2-я цель должна быть пробита');
+  assert.equal(w2.dead, true, '3-я цель должна быть пробита');
+  assert.equal(w3.dead, true, '4-я цель должна быть пробита');
+});
+
+test('гранатомёт наносит взрывной AoE-урон группе врагов и испускает explosion', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  silenceAll(sim);
+  const bars = sim.getOp('bars');
+  sim.state.weaponsOwned.push('launcher');
+  bars.weaponId = 'launcher';
+  bars.ammo = 4;
+  bars.x = 0;
+  bars.z = 3.0;
+  const e1 = sim.spawnEnemy('walker', false);
+  e1.x = 0;
+  e1.z = -2.0;
+  e1.hp = 200;
+  e1.maxHp = 200;
+  const e2 = sim.spawnEnemy('walker', false);
+  e2.x = 1.6;
+  e2.z = -2.0;
+  e2.hp = 200;
+  e2.maxHp = 200;
+  sim.drainEvents();
+
+  sim.fireWeapon(bars, 0, -1, 'op');
+  const ev = sim.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'explosion'), 'должно быть событие explosion');
+  assert.ok(e1.hp < 200 && e2.hp < 200, 'оба врага в радиусе взрыва должны получить урон');
+});
+
+test('ИИ напарников: огнемётчик сближается, медик лечит способностью, напарник уклоняется от босса', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 5);
+  silenceAll(sim);
+  const bars = sim.getOp('bars');
+  const shtyr = sim.getOp('shtyr');
+  const pill = sim.getOp('pill');
+  sim.state.weaponsOwned.push('flamer');
+  shtyr.weaponId = 'flamer';
+  shtyr.ammo = 85;
+  bars.x = 0;
+  bars.z = 4.0;
+  shtyr.x = -2.0;
+  shtyr.z = 5.5;
+  pill.x = 2.0;
+  pill.z = 4.5;
+  bars.hp = Math.round(bars.maxHp * 0.35);
+  pill.abilityCooldown = 0;
+  pill.aiAbilityTimer = 0;
+
+  const target = sim.spawnEnemy('walker', false);
+  target.x = 0;
+  target.z = -4.0;
+  target.speed = 0;
+
+  const startDist = Math.hypot(shtyr.x - target.x, shtyr.z - target.z);
+  step(sim, 1.2, { aimX: 0, aimZ: -4 });
+  const endDist = Math.hypot(shtyr.x - target.x, shtyr.z - target.z);
+  assert.ok(endDist < startDist - 1.0, `огнемётчик должен сблизиться с целью (${startDist.toFixed(1)} -> ${endDist.toFixed(1)})`);
+  assert.ok(pill.abilityCooldown > 0, 'медик-напарник должен сам применить медпакет при низком HP командира');
+  assert.ok(bars.hp > Math.round(bars.maxHp * 0.5), 'командир должен получить лечение от ИИ-медика');
+});
+
+test('сохранение и загрузка забега восстанавливают волну, детали, арсенал и прокачку', () => {
+  const { sim } = enterHQ();
+  sim.state.scrap = 1200;
+  sim.upgradeOperative('bars', 'damage');
+  sim.acquireOrEquip('plasma', 'osa');
+  sim.upgradeShelter('medbay');
+  const saved = sim.exportSave();
+  assert.equal(saved.phase, 'hq');
+  assert.equal(saved.wave, 1);
+
+  const restored = makeSim(saved.levelId);
+  assert.equal(restored.loadSave(saved), true);
+  assert.equal(restored.state.phase, 'hq');
+  assert.equal(restored.state.wave, 1);
+  assert.equal(restored.state.scrap, sim.state.scrap);
+  assert.equal(restored.getOp('bars').upgrades.damage, 1);
+  assert.equal(restored.getOp('osa').weaponId, 'plasma');
+  assert.equal(restored.state.shelter.medbay, 1);
+  assert.ok(restored.state.weaponsOwned.includes('plasma'));
+});

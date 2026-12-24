@@ -156,6 +156,43 @@ function buildGun(weaponId, mf) {
     part(g, 0.04, 0.06, 0.3, 0.09, -0.03, 0.86, steel);
     muzzleZ = 1.22;
     muzzleY = 0.1;
+  } else if (weaponId === 'carbine') {
+    part(g, 0.13, 0.16, 0.62, 0, 0.08, 0.2, metal);
+    part(g, 0.06, 0.065, 0.44, 0, 0.1, 0.72, steel);
+    part(g, 0.11, 0.16, 0.36, 0, 0.05, -0.26, wood);
+    part(g, 0.1, 0.22, 0.12, 0, -0.14, 0.14, dark);
+    part(g, 0.11, 0.09, 0.22, 0, 0.2, 0.22, dark);
+    part(g, 0.08, 0.05, 0.14, 0, 0.16, 0.44, brass);
+    muzzleZ = 0.96;
+    muzzleY = 0.1;
+  } else if (weaponId === 'lmg') {
+    part(g, 0.2, 0.22, 0.64, 0, 0.09, 0.2, metal);
+    part(g, 0.09, 0.09, 0.46, 0, 0.12, 0.72, steel);
+    part(g, 0.14, 0.18, 0.34, 0, 0.06, -0.24, dark);
+    part(g, 0.24, 0.24, 0.24, 0, -0.14, 0.16, olive);
+    part(g, 0.18, 0.08, 0.22, 0, 0.24, 0.24, steel);
+    part(g, 0.05, 0.08, 0.26, -0.11, -0.02, 0.74, dark);
+    part(g, 0.05, 0.08, 0.26, 0.11, -0.02, 0.74, dark);
+    muzzleZ = 0.98;
+    muzzleY = 0.12;
+  } else if (weaponId === 'launcher') {
+    part(g, 0.18, 0.18, 0.44, 0, 0.08, 0.14, dark);
+    part(g, 0.26, 0.26, 0.26, 0, 0.06, 0.26, olive);
+    part(g, 0.16, 0.16, 0.46, 0, 0.1, 0.62, steel);
+    part(g, 0.18, 0.18, 0.08, 0, 0.1, 0.85, orange);
+    part(g, 0.12, 0.16, 0.3, 0, 0.04, -0.22, wood);
+    muzzleZ = 0.92;
+    muzzleY = 0.1;
+  } else if (weaponId === 'plasma') {
+    const cyan = mf.basic('#6ef2ff');
+    part(g, 0.16, 0.2, 0.68, 0, 0.09, 0.22, dark);
+    part(g, 0.12, 0.07, 0.56, 0, 0.14, 0.66, steel);
+    part(g, 0.12, 0.07, 0.56, 0, 0.04, 0.66, steel);
+    part(g, 0.07, 0.06, 0.62, 0, 0.09, 0.6, cyan, { cast: false });
+    part(g, 0.12, 0.18, 0.34, 0, 0.06, -0.24, metal);
+    part(g, 0.11, 0.2, 0.14, 0, -0.13, 0.14, cyan, { cast: false });
+    muzzleZ = 1.0;
+    muzzleY = 0.09;
   } else if (weaponId === 'flamer') {
     part(g, 0.18, 0.2, 0.46, 0, 0.08, 0.16, metal);
     part(g, 0.15, 0.15, 0.34, 0, 0.1, 0.54, steel);

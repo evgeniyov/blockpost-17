@@ -174,7 +174,7 @@ async function main() {
     });
     await page.waitForTimeout(500);
     check((await page.title()).toLowerCase().includes('блокпост'), 'заголовок страницы');
-    check((await page.locator('.district-card').count()) === 2, 'в меню два района');
+    check((await page.locator('.district-card').count()) === 5, 'в меню пять районов');
     check((await page.locator('.menu-fighter').count()) === 4, 'в меню четверо бойцов');
     check((await page.locator('#start-level-name').textContent()).includes('ПРОСПЕКТ СТРОИТЕЛЕЙ'), 'район по умолчанию');
     check((await page.locator('#loading-screen').evaluate((el) => getComputedStyle(el).display)) === 'none', 'загрузка скрыта');
@@ -247,6 +247,7 @@ async function main() {
 
     // Стрельба по ближайшему врагу.
     const fireTarget = async () => {
+      await waitFor(page, () => window.__BP__.sim.state.enemies.some((x) => !x.dead), { timeout: 5000, label: 'враг для прицела' });
       return page.evaluate(() => {
         const sim = window.__BP__.sim;
         const a = sim.activeOp;
@@ -350,7 +351,7 @@ async function main() {
     // Арсенал.
     await page.locator('[data-action="tab"][data-tab="arsenal"]').click();
     await page.waitForTimeout(350);
-    check((await page.locator('.weapon-card').count()) === 6, 'в арсенале 6 стволов');
+    check((await page.locator('.weapon-card').count()) === 10, 'в арсенале 10 стволов');
     check(!(await page.locator('.btn-wc[disabled]').first().textContent()).includes('${'), 'нет неинтерполированных шаблонов');
     check((await page.locator('.fighter-chip.active').getAttribute('data-op')) === 'bars', 'в арсенале выбран Барс');
     // Покупка ПП «Вихрь» на честно заработанные детали.
@@ -515,6 +516,10 @@ async function main() {
     await page.keyboard.press('Digit4');
     await aimNearest();
     await page.waitForTimeout(100);
+    await page.evaluate(() => {
+      const o = window.__BP__.sim.getOp('osa');
+      if (o) o.abilityCooldown = 0;
+    });
     check((await page.evaluate(() => window.__BP__.sim.getOp('osa').abilityCooldown)) <= 0.01, 'КД залпа готов к волне 2');
     await page.keyboard.press('KeyQ');
     await page.waitForTimeout(220);

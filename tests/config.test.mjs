@@ -24,13 +24,13 @@ import {
   mulberry32,
 } from '../src/game/config.js';
 
-test('конфиг: 4 бойца, 6 стволов, 4 характеристики, 3 улучшения убежища', () => {
+test('конфиг: 4 бойца, 10 стволов, 4 характеристики, 3 улучшения убежища', () => {
   assert.equal(OPERATIVES.length, 4);
-  assert.equal(WEAPONS.length, 6);
+  assert.equal(WEAPONS.length, 10);
   assert.equal(OP_UPGRADES.length, 4);
   assert.equal(SHELTER_UPGRADES.length, 3);
   assert.equal(new Set(OPERATIVES.map((o) => o.id)).size, 4);
-  assert.equal(new Set(WEAPONS.map((w) => w.id)).size, 6);
+  assert.equal(new Set(WEAPONS.map((w) => w.id)).size, 10);
   for (const op of OPERATIVES) {
     assert.ok(op.callsign && op.fullName && op.role && op.classTag);
     assert.ok(ABILITY_TUNING[op.ability.id], `нет тюнинга способности ${op.ability.id}`);

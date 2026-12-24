@@ -12,21 +12,23 @@ import {
   isBlockedCell,
 } from '../src/game/spatial.js';
 
-test('два района с разными планировкой, темой и модификаторами', () => {
-  assert.equal(LEVELS.length, 2);
-  assert.deepEqual(LEVELS.map((l) => l.id).sort(), ['avenue', 'hospital']);
+test('пять районов с разными планировкой, темой и модификаторами', () => {
+  assert.equal(LEVELS.length, 5);
+  assert.deepEqual(LEVELS.map((l) => l.id).sort(), ['avenue', 'depot', 'hospital', 'market', 'park']);
   const [a, h] = [LEVELS_BY_ID.avenue, LEVELS_BY_ID.hospital];
-  assert.notEqual(a.name, h.name);
-  assert.notEqual(a.theme.id, h.theme.id);
-  assert.notEqual(a.ground.style, h.ground.style);
-  assert.ok(a.spawns.length >= 5 && h.spawns.length >= 5);
-  assert.ok(a.props.filter((p) => p.kind === 'building').length >= 3);
-  assert.ok(h.props.filter((p) => p.kind === 'building').length >= 3);
+  assert.equal(new Set(LEVELS.map((l) => l.name)).size, 5);
+  assert.equal(new Set(LEVELS.map((l) => l.theme.id)).size, 5);
+  assert.equal(new Set(LEVELS.map((l) => l.ground.style)).size, 5);
+  for (const lv of LEVELS) {
+    assert.ok(lv.spawns.length >= 5, `${lv.id}: мало спавнов`);
+    assert.ok(lv.props.filter((p) => p.kind === 'building').length >= 3, `${lv.id}: мало зданий`);
+    assert.ok(lv.briefing.length >= 2, `${lv.id}: короткий брифинг`);
+    assert.ok(lv.camera.minX < lv.camera.maxX && lv.camera.minZ < lv.camera.maxZ);
+  }
+  assert.ok(LEVELS.filter((l) => l.theme.daylight).length >= 3, 'должно быть минимум 3 светлых/закатных локации');
   assert.equal(h.modifiers.scrapMult, 1.15);
   assert.ok(h.modifiers.enemyHpMult > 1);
   assert.ok(h.difficultyLevel > a.difficultyLevel);
-  assert.ok(a.briefing.length >= 2 && h.briefing.length >= 2);
-  assert.ok(a.camera.minX < a.camera.maxX && a.camera.minZ < a.camera.maxZ);
 });
 
 test('геометрия районов: арена, старт, точки прорыва и достижимость', () => {
