@@ -484,7 +484,14 @@ export class GameUI {
       badgeClass = 'wave';
       waveLabel = `ВОЛНА ${pad2(s.wave)}`;
       remaining = `ОСТАЛОСЬ ${s.waveRemaining}`;
-      sub = s.boss && !s.boss.dead ? 'МЯСНИК НА ПЛОЩАДКЕ • БЕЙ И УХОДИ ИЗ КРУГА' : WAVE_FLAVOR[(s.wave - 1) % WAVE_FLAVOR.length];
+      sub =
+        s.boss && !s.boss.dead
+          ? s.boss.enraged
+            ? 'МЯСНИК В ЯРОСТИ • УХОДИ ИЗ КРУГА И ОТСЕКАЙ БЕГУНОВ'
+            : 'МЯСНИК НА ПЛОЩАДКЕ • БЕЙ И УХОДИ ИЗ КРУГА'
+          : s.waveInfo?.modifier
+            ? `${s.waveInfo.modifier.name} • ${s.waveInfo.modifier.desc}`
+            : WAVE_FLAVOR[(s.wave - 1) % WAVE_FLAVOR.length];
       fill = s.waveTotal > 0 ? Math.max(0, Math.min(100, ((s.waveTotal - s.waveRemaining) / s.waveTotal) * 100)) : 0;
     } else if (phase === 'intermission' || phase === 'hq') {
       badge = 'ПЕРЕДЫШКА';
@@ -601,15 +608,23 @@ export class GameUI {
     if (boss) {
       this.el.bossPanel.classList.remove('hidden');
       const tier = s.waveInfo?.bossTier || 1;
-      const bossName = tier > 1 ? `${ENEMIES.boss.name.toUpperCase()} ${ROMAN[tier] || tier}` : ENEMIES.boss.name.toUpperCase();
+      const baseTitle = (boss.bossName || ENEMIES.boss.name).toUpperCase();
+      const bossName = tier > 3 ? `${baseTitle} ${ROMAN[Math.ceil(tier / 3)] || ''}`.trim() : baseTitle;
       if (this.hudCache.boss !== boss.id) {
         this.hudCache.boss = boss.id;
         this.el.bossName.textContent = bossName;
       }
       this.el.bossFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`;
-      const winding = boss.windup > 0;
+      const winding = boss.windup > 0 || boss.chargeTime > 0;
       this.el.bossPanel.classList.toggle('windup', winding);
-      this.el.bossState.textContent = winding ? 'ЗАМАХ • УХОДИ ИЗ КРУГА' : 'ЦЕЛЬ: УНИЧТОЖИТЬ';
+      this.el.bossState.textContent =
+        boss.chargeTime > 0
+          ? 'РЫВОК ТАРАНА • УХОДИ С ЛИНИИ'
+          : boss.windup > 0
+            ? 'ЗАМАХ • УХОДИ ИЗ КРУГА'
+            : boss.enraged
+              ? 'ЯРОСТЬ • ПОДМОГА НА ПОДХОДЕ'
+              : boss.bossSubtitle || 'ЦЕЛЬ: УНИЧТОЖИТЬ';
     } else {
       if (this.hudCache.boss !== null) {
         this.hudCache.boss = null;
@@ -685,11 +700,11 @@ export class GameUI {
       c.stroke();
     }
     // Фон арены.
-    c.fillStyle = level.id === 'avenue' ? '#121d21' : '#122126';
+    c.fillStyle = level.ground.road ? '#121d21' : '#122126';
     c.fillRect(X(b.minX), Z(b.minZ), (b.maxX - b.minX) * s, (b.maxZ - b.minZ) * s);
-    if (level.id === 'avenue') {
+    if (level.ground.road) {
       c.fillStyle = '#1b272c';
-      c.fillRect(X(b.minX), Z(-5.2), (b.maxX - b.minX) * s, 10.4 * s);
+      c.fillRect(X(b.minX), Z(level.ground.road.zMin), (b.maxX - b.minX) * s, (level.ground.road.zMax - level.ground.road.zMin) * s);
       c.strokeStyle = 'rgba(200, 190, 160, 0.35)';
       c.setLineDash([8, 9]);
       c.beginPath();
@@ -699,9 +714,9 @@ export class GameUI {
       c.setLineDash([]);
       for (const cw of level.ground.crosswalks || []) {
         c.fillStyle = 'rgba(190, 190, 170, 0.22)';
-        c.fillRect(X(cw.x - cw.w / 2), Z(-4.8), cw.w * s, 9.6 * s);
+        c.fillRect(X(cw.x - cw.w / 2), Z(level.ground.road.zMin + 0.4), cw.w * s, (level.ground.road.zMax - level.ground.road.zMin - 0.8) * s);
       }
-    } else {
+    } else if (level.ground.courtyard) {
       const c0 = level.ground.courtyard;
       c.fillStyle = '#1c2a2f';
       c.fillRect(X(c0.minX), Z(c0.minZ), (c0.maxX - c0.minX) * s, (c0.maxZ - c0.minZ) * s);
@@ -954,13 +969,31 @@ export class GameUI {
         } else {
           this.el.controlHint.classList.add('fade');
         }
-        const sub = e.boss ? 'МЯСНИК НА ПОДХОДЕ' : WAVE_FLAVOR[(e.wave - 1) % WAVE_FLAVOR.length];
-        this.showBanner(`СЕКТОР 17 • ВОЛНА ${pad2(e.wave)}`, `ВОЛНА ${pad2(e.wave)}`, sub.toUpperCase(), e.boss ? 'danger' : '', 2100);
+        const sub = e.boss
+          ? 'МЯСНИК НА ПОДХОДЕ'
+          : e.modifier
+            ? `${e.modifier.name} • ${e.modifier.desc}`
+            : WAVE_FLAVOR[(e.wave - 1) % WAVE_FLAVOR.length];
+        this.showBanner(
+          e.modifier ? `ОСОБАЯ ВОЛНА • ${e.modifier.name}` : `СЕКТОР 17 • ВОЛНА ${pad2(e.wave)}`,
+          `ВОЛНА ${pad2(e.wave)}`,
+          sub.toUpperCase(),
+          e.boss || e.modifier ? 'danger' : '',
+          2200,
+        );
         break;
       }
-      case 'bossRoar':
-        this.showBanner('БОСС • ПРИГОТОВЬСЯ', 'МЯСНИК', 'УХОДИ ИЗ КРАСНОГО КРУГА И БЕЙ В КОРПУС', 'danger', 2500);
+      case 'bossRoar': {
+        const bName = (e.bossName || 'МЯСНИК').toUpperCase();
+        this.showBanner(
+          e.enraged ? 'ФАЗА ЯРОСТИ • ПОДКРЕПЛЕНИЕ' : 'БОСС • ПРИГОТОВЬСЯ',
+          e.enraged ? `${bName} В ЯРОСТИ` : bName,
+          e.enraged ? 'УСКОРЯЕТСЯ И ЗОВЁТ СВИТУ — НЕ СТОЙ НА МЕСТЕ' : e.bossSubtitle || 'УХОДИ ИЗ КРАСНОГО КРУГА И БЕЙ В КОРПУС',
+          'danger',
+          2500,
+        );
         break;
+      }
       case 'kill':
         if (e.boss) {
           this.showBanner('ЦЕЛЬ УНИЧТОЖЕНА', 'МЯСНИК ПОВЕРЖЕН', `+${e.scrap} ДЕТАЛЕЙ • ОТРЯД ДЕРЖИТСЯ`, 'good', 2400);

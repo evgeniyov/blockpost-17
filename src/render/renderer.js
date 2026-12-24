@@ -326,8 +326,8 @@ export class GameRenderer {
     sun.target.position.set(0, 0, -2);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -27;
-    sun.shadow.camera.right = 27;
+    sun.shadow.camera.left = Math.min(-27, level.bounds.minX - 6);
+    sun.shadow.camera.right = Math.max(27, level.bounds.maxX + 6);
     sun.shadow.camera.top = 24;
     sun.shadow.camera.bottom = -22;
     sun.shadow.camera.near = 1;
@@ -1328,7 +1328,11 @@ export class GameRenderer {
     this.effects.hitBurst(e.x, e.z, e.enemyType === 'boss' ? '#ffb46a' : e.enemyType === 'spitter' ? '#c8ff62' : '#b6e86a', e.killed || e.source === 'ability');
     const showDmg = e.byPlayer || e.source === 'ability';
     if (showDmg) {
-      this.effects.addDamage(e.enemyId, e.x, e.z, e.damage, { boss: !!e.boss });
+      if (e.crit) {
+        this.effects.addFloat(e.x, e.boss ? 2.6 : 1.75, e.z, `★${e.damage}`, 'scrap');
+      } else {
+        this.effects.addDamage(e.enemyId, e.x, e.z, e.damage, { boss: !!e.boss });
+      }
     }
     if (e.byPlayer) this.addShake(0.018);
   }

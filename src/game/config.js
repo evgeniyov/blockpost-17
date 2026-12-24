@@ -449,6 +449,38 @@ export const ENEMIES = Object.freeze({
     card: 'Держит дистанцию и плюётся кислотой. Приоритетная цель для снайпера.',
     palette: { skin: '#8b7ab8', cloth: '#3f3a5a', pants: '#2b2b3a', accent: '#b8ff56', eye: '#d8ff6a' },
   },
+  bomber: {
+    id: 'bomber',
+    name: 'Подрывник',
+    plural: 'Подрывники',
+    hp: 76,
+    speed: 3.15,
+    damage: 24,
+    attackRate: 0.9,
+    radius: 0.48,
+    reach: 0.85,
+    scrap: 9,
+    explodeRadius: 3.0,
+    explodeDamage: 32,
+    explodeFriendlyDamage: 95,
+    card: 'Несёт канистру с реагентом и взрывается при гибели. Подрывай его в толпе врагов.',
+    palette: { skin: '#9a7e56', cloth: '#543124', pants: '#2c2422', accent: '#ff7a2f', eye: '#ffe066' },
+  },
+  stalker: {
+    id: 'stalker',
+    name: 'Ловкач',
+    plural: 'Ловкачи',
+    hp: 118,
+    speed: 3.65,
+    damage: 15,
+    attackRate: 0.72,
+    radius: 0.42,
+    reach: 0.72,
+    scrap: 11,
+    targetsBackline: true,
+    card: 'Быстрый фланговый охотник. Прорывается к медику и снайперу в тылу отряда.',
+    palette: { skin: '#6b5575', cloth: '#251a2e', pants: '#191421', accent: '#ff4778', eye: '#ff5e8a' },
+  },
   boss: {
     id: 'boss',
     name: 'Мясник',
@@ -467,30 +499,92 @@ export const ENEMIES = Object.freeze({
   },
 });
 
-export const ENEMY_ORDER = ['walker', 'runner', 'spitter', 'brute', 'boss'];
+export const ENEMY_ORDER = ['walker', 'runner', 'spitter', 'bomber', 'stalker', 'brute', 'boss'];
+
+export const BOSS_ARCHETYPES = Object.freeze([
+  {
+    id: 'butcher',
+    name: 'Мясник',
+    subtitle: 'УДАР ПО ПЛОЩАДИ • ВЫЗЫВАЕТ БЕГУНОВ',
+    speedMult: 1.0,
+    hpMult: 1.0,
+    summonInterval: 11.5,
+    summons: ['runner', 'runner', 'walker'],
+    palette: { skin: '#6e8154', cloth: '#2a2f38', pants: '#1e2329', accent: '#ff4c3d', eye: '#ff3b2f' },
+  },
+  {
+    id: 'matriarch',
+    name: 'Чумная Матка',
+    subtitle: 'ВЕЕР КИСЛОТЫ • ВЫВОДОК ПОДРЫВНИКОВ',
+    speedMult: 1.08,
+    hpMult: 0.95,
+    barrageCooldown: 4.0,
+    barrageCount: 5,
+    summonInterval: 9.0,
+    summons: ['bomber', 'spitter', 'runner'],
+    palette: { skin: '#7d629c', cloth: '#2c1f3d', pants: '#1c1528', accent: '#c2ff56', eye: '#e2ff75' },
+  },
+  {
+    id: 'juggernaut',
+    name: 'Таран',
+    subtitle: 'БРОНЕБОЙНЫЙ РЫВОК • ОХОТНИКИ В ТЫЛ',
+    speedMult: 0.96,
+    hpMult: 1.15,
+    chargeCooldown: 5.2,
+    chargeSpeed: 10.5,
+    chargeDuration: 0.65,
+    summonInterval: 10.5,
+    summons: ['stalker', 'runner', 'runner'],
+    palette: { skin: '#5f686e', cloth: '#3b1f1e', pants: '#221818', accent: '#ff7a2f', eye: '#ff3b2f' },
+  },
+]);
+
+export function bossArchetypeForWave(wave) {
+  const tier = Math.max(1, Math.ceil(Math.max(1, wave) / GAME.bossEvery));
+  return BOSS_ARCHETYPES[(tier - 1) % BOSS_ARCHETYPES.length];
+}
 
 export function scaleEnemy(typeId, wave, hpMult = 1) {
   const base = ENEMIES[typeId];
   if (!base) throw new Error(`Неизвестный тип заражённого: ${typeId}`);
   const w = Math.max(1, wave);
-  const hpGrowth = 1 + 0.15 * (w - 1);
-  const dmgGrowth = 1 + 0.06 * (w - 1);
-  const speedGrowth = 1 + Math.min(0.18, 0.012 * (w - 1));
+  const hpGrowth = 1 + 0.18 * (w - 1);
+  const dmgGrowth = 1 + 0.08 * (w - 1);
+  const speedGrowth = 1 + Math.min(0.24, 0.015 * (w - 1));
   let bossMult = 1;
+  let arch = null;
   if (typeId === 'boss') {
     const tier = Math.max(1, Math.ceil(w / GAME.bossEvery));
-    bossMult = 1 + 0.5 * (tier - 1);
+    arch = bossArchetypeForWave(w);
+    bossMult = (1 + 0.55 * (tier - 1)) * arch.hpMult;
   }
   const hp = Math.max(1, Math.round(base.hp * hpGrowth * bossMult * hpMult));
   return {
     ...base,
+    ...(arch
+      ? {
+          bossArchetype: arch.id,
+          bossName: arch.name,
+          bossSubtitle: arch.subtitle,
+          palette: arch.palette,
+          summonInterval: arch.summonInterval,
+          summons: arch.summons,
+          barrageCooldown: arch.barrageCooldown || 0,
+          barrageCount: arch.barrageCount || 0,
+          chargeCooldown: arch.chargeCooldown || 0,
+          chargeSpeed: arch.chargeSpeed || 0,
+          chargeDuration: arch.chargeDuration || 0,
+        }
+      : {}),
     hp,
     maxHp: hp,
     damage: base.damage * dmgGrowth,
     slamDamage: base.slam ? base.slam.damage * dmgGrowth : 0,
-    projectileDamage: base.projectileDamage ? base.projectileDamage * dmgGrowth : 0,
-    speed: base.speed * speedGrowth,
-    scrap: Math.round(base.scrap * (typeId === 'boss' ? bossMult : 1)),
+    projectileDamage: (base.projectileDamage || (arch?.barrageCount ? 13 : 0)) * dmgGrowth,
+    explodeDamage: base.explodeDamage ? base.explodeDamage * dmgGrowth : 0,
+    explodeFriendlyDamage: base.explodeFriendlyDamage ? base.explodeFriendlyDamage * hpGrowth : 0,
+    speed: base.speed * speedGrowth * (arch ? arch.speedMult : 1),
+    scrap: Math.round(base.scrap * (typeId === 'boss' ? Math.max(1, Math.ceil(w / GAME.bossEvery)) : 1)),
     wave,
   };
 }
@@ -499,7 +593,14 @@ export function scaleEnemy(typeId, wave, hpMult = 1) {
 // Детерминированный состав: одна и та же волна всегда содержит одинаковый набор.
 // Точки появления и тайминги рандомизируются в симуляции.
 
-const WAVE_COSTS = { walker: 1, runner: 1.15, spitter: 1.8, brute: 4.2 };
+const WAVE_COSTS = { walker: 1, runner: 1.15, spitter: 1.8, bomber: 2.2, stalker: 2.6, brute: 4.2 };
+
+export const WAVE_MODIFIERS = Object.freeze([
+  { id: 'rush', name: 'НАПЛЫВ БЕГУНОВ', desc: 'Усиленный темп бегунов и ускоренный спавн', scrapBonus: 1.15, spawnMult: 1.25 },
+  { id: 'hazard', name: 'ОПАСНЫЙ ГРУЗ', desc: 'Больше подрывников и плевунов — держите дистанцию', scrapBonus: 1.2, spawnMult: 1.1 },
+  { id: 'hunt', name: 'ФЛАНГОВАЯ ОХОТА', desc: 'Ловкачи рвутся в тыл к медику и снайперу', scrapBonus: 1.2, spawnMult: 1.15 },
+  { id: 'siege', name: 'ТЯЖЁЛЫЙ ПРОРЫВ', desc: 'Усиленные громилы и плотный штурм периметра', scrapBonus: 1.25, spawnMult: 1.2 },
+]);
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -515,25 +616,35 @@ export function mulberry32(seed) {
 export function buildWave(wave) {
   const w = Math.max(1, Math.floor(wave));
   const boss = w % GAME.bossEvery === 0;
-  const budget = 12 + w * 3.4;
-  const counts = { walker: 0, runner: 0, spitter: 0, brute: 0, boss: boss ? 1 : 0 };
+  const budget = 12 + w * 3.6;
+  const counts = { walker: 0, runner: 0, spitter: 0, bomber: 0, stalker: 0, brute: 0, boss: boss ? 1 : 0 };
   const bossTier = boss ? Math.ceil(w / GAME.bossEvery) : 0;
+  const modifier = !boss && w >= 3 ? WAVE_MODIFIERS[(w - 3) % WAVE_MODIFIERS.length] : null;
 
   // Гарантированные роли с мягкими потолками, затем добор бюджета ходоками.
-  const bruteCount = w >= 4 ? Math.min(12, 1 + Math.floor((w - 4) / 2.2)) : 0;
+  const bruteCount = w >= 4 ? Math.min(12, 1 + Math.floor((w - 4) / 2.1)) : 0;
   const spitterCount = w >= 3 ? Math.min(10, 1 + Math.floor((w - 3) / 1.8)) : 0;
-  const runnerCount = w >= 2 ? Math.min(24, 1 + Math.floor((w - 1) * 0.75)) : 0;
+  const bomberCount = w >= 3 ? Math.min(8, 1 + Math.floor((w - 3) / 2.4)) : 0;
+  const stalkerCount = w >= 4 ? Math.min(8, 1 + Math.floor((w - 4) / 2.5)) : 0;
+  const runnerCount = w >= 2 ? Math.min(26, 1 + Math.floor((w - 1) * 0.8)) : 0;
 
-  counts.brute = bruteCount;
-  counts.spitter = spitterCount;
-  counts.runner = runnerCount;
+  counts.brute = bruteCount + (modifier?.id === 'siege' ? 1 : 0);
+  counts.spitter = spitterCount + (modifier?.id === 'hazard' ? 1 : 0);
+  counts.bomber = bomberCount + (modifier?.id === 'hazard' ? 2 : 0);
+  counts.stalker = stalkerCount + (modifier?.id === 'hunt' ? 2 : 0);
+  counts.runner = runnerCount + (modifier?.id === 'rush' ? 3 : 0);
 
-  let spent = counts.brute * WAVE_COSTS.brute + counts.spitter * WAVE_COSTS.spitter + counts.runner * WAVE_COSTS.runner;
+  const spent =
+    counts.brute * WAVE_COSTS.brute +
+    counts.spitter * WAVE_COSTS.spitter +
+    counts.bomber * WAVE_COSTS.bomber +
+    counts.stalker * WAVE_COSTS.stalker +
+    counts.runner * WAVE_COSTS.runner;
   let walkers = Math.ceil((budget - spent) / WAVE_COSTS.walker);
   if (walkers < 4) walkers = 4;
+  if (w === 1) walkers = 16;
   counts.walker = walkers;
 
-  // Небольшая вариативность: иногда меняем пару ходоков на бегуна или плевуна.
   const rng = mulberry32(0xb10c17 + w * 7919);
   if (w >= 3 && counts.walker > 5 && rng() < 0.55) {
     counts.walker -= 1;
@@ -542,7 +653,7 @@ export function buildWave(wave) {
   }
   if (w >= 6 && counts.walker > 6 && rng() < 0.4) {
     counts.walker -= 1;
-    counts.runner += 1;
+    counts.bomber += 1;
   }
   if (w >= 8 && counts.walker > 6 && rng() < 0.35) {
     counts.walker -= 2;
@@ -550,10 +661,9 @@ export function buildWave(wave) {
   }
 
   const list = [];
-  for (const type of ['walker', 'runner', 'spitter', 'brute']) {
+  for (const type of ['walker', 'runner', 'spitter', 'bomber', 'stalker', 'brute']) {
     for (let i = 0; i < counts[type]; i += 1) list.push(type);
   }
-  // Детерминированное перемешивание обычных врагов (Фишер—Йетс).
   for (let i = list.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
@@ -564,6 +674,7 @@ export function buildWave(wave) {
     wave: w,
     boss,
     bossTier,
+    modifier,
     counts,
     list,
     total: list.length,

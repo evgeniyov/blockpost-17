@@ -1060,3 +1060,66 @@ test('сохранение и загрузка забега восстанавл
   assert.equal(restored.state.shelter.medbay, 1);
   assert.ok(restored.state.weaponsOwned.includes('plasma'));
 });
+
+test('подрывник взрывается при гибели и наносит урон соседним заражённым', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 3);
+  silenceAll(sim);
+  const bomber = sim.spawnEnemy('bomber', false);
+  bomber.x = 0;
+  bomber.z = -3.0;
+  const neighbor = sim.spawnEnemy('walker', false);
+  neighbor.x = 1.2;
+  neighbor.z = -3.0;
+  neighbor.hp = 300;
+  neighbor.maxHp = 300;
+  sim.drainEvents();
+
+  sim.applyDamage(bomber, 999, { source: 'weapon', byPlayer: true });
+  const ev = sim.drainEvents();
+  assert.equal(bomber.dead, true);
+  assert.ok(ev.some((e) => e.type === 'explosion'), 'подрывник должен испускать explosion');
+  assert.ok(neighbor.hp < 300, 'взрыв подрывника должен ранить соседнего врага');
+});
+
+test('босс при падении HP ниже 50% входит в ярость и вызывает подкрепление', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 5);
+  silenceAll(sim);
+  const boss = sim.spawnEnemy('boss', true);
+  sim.state.boss = boss;
+  const countBefore = sim.state.enemies.filter((e) => !e.dead).length;
+  sim.drainEvents();
+
+  sim.applyDamage(boss, boss.maxHp * 0.55, { source: 'weapon', byPlayer: true });
+  const ev = sim.drainEvents();
+  assert.equal(boss.enraged, true);
+  assert.ok(ev.some((e) => e.type === 'bossRoar' && e.enraged), 'босс должен взреветь при переходе в ярость');
+  assert.ok(sim.state.enemies.filter((e) => !e.dead).length >= countBefore + 2, 'босс должен призвать двух бегунов');
+});
+
+test('разные архетипы боссов на волнах 5, 10 и 15 + вызов свиты и веер кислоты', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 5);
+  const b5 = sim.spawnEnemy('boss', true);
+  assert.equal(b5.bossArchetype, 'butcher');
+
+  enterWave(sim, 10);
+  silenceAll(sim);
+  const b10 = sim.spawnEnemy('boss', true);
+  assert.equal(b10.bossArchetype, 'matriarch');
+  b10.x = 0;
+  b10.z = -5.0;
+  b10.barrageTimer = 0.05;
+  b10.summonTimer = 0.05;
+  sim.activeOp.x = 0;
+  sim.activeOp.z = 3.0;
+  step(sim, 0.2);
+  assert.ok(sim.state.projectiles.filter((p) => p.kind === 'glob').length >= 5, 'Матка должна выпустить веер из 5 кислотных снарядов');
+  assert.ok(sim.state.enemies.filter((e) => !e.dead && !e.boss).length >= 2, 'Матка должна призвать свиту');
+
+  enterWave(sim, 15);
+  const b15 = sim.spawnEnemy('boss', true);
+  assert.equal(b15.bossArchetype, 'juggernaut');
+  assert.ok(b15.chargeCooldown > 0 && b15.chargeSpeed > 8);
+});

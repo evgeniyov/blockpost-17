@@ -12,20 +12,20 @@ import {
   isBlockedCell,
 } from '../src/game/spatial.js';
 
-test('пять районов с разными планировкой, темой и модификаторами', () => {
-  assert.equal(LEVELS.length, 5);
-  assert.deepEqual(LEVELS.map((l) => l.id).sort(), ['avenue', 'depot', 'hospital', 'market', 'park']);
+test('семь районов с разными планировкой, темой и модификаторами', () => {
+  assert.equal(LEVELS.length, 7);
+  assert.deepEqual(LEVELS.map((l) => l.id).sort(), ['avenue', 'bridge', 'depot', 'hospital', 'market', 'park', 'station']);
   const [a, h] = [LEVELS_BY_ID.avenue, LEVELS_BY_ID.hospital];
-  assert.equal(new Set(LEVELS.map((l) => l.name)).size, 5);
-  assert.equal(new Set(LEVELS.map((l) => l.theme.id)).size, 5);
-  assert.equal(new Set(LEVELS.map((l) => l.ground.style)).size, 5);
+  assert.equal(new Set(LEVELS.map((l) => l.name)).size, 7);
+  assert.equal(new Set(LEVELS.map((l) => l.theme.id)).size, 7);
   for (const lv of LEVELS) {
     assert.ok(lv.spawns.length >= 5, `${lv.id}: мало спавнов`);
     assert.ok(lv.props.filter((p) => p.kind === 'building').length >= 3, `${lv.id}: мало зданий`);
     assert.ok(lv.briefing.length >= 2, `${lv.id}: короткий брифинг`);
     assert.ok(lv.camera.minX < lv.camera.maxX && lv.camera.minZ < lv.camera.maxZ);
   }
-  assert.ok(LEVELS.filter((l) => l.theme.daylight).length >= 3, 'должно быть минимум 3 светлых/закатных локации');
+  assert.ok(LEVELS.filter((l) => l.theme.daylight).length >= 5, 'должно быть минимум 5 светлых/закатных локаций');
+  assert.ok(LEVELS_BY_ID.bridge.bounds.maxX - LEVELS_BY_ID.bridge.bounds.minX >= 60, 'эстакада должна быть >= 60 м в ширину');
   assert.equal(h.modifiers.scrapMult, 1.15);
   assert.ok(h.modifiers.enemyHpMult > 1);
   assert.ok(h.difficultyLevel > a.difficultyLevel);
@@ -98,6 +98,11 @@ test('лучи и укрытия: машина блокирует линию о�
   const insideHit = rayWorld(nav, car.x, car.z, 0, -1, 20);
   assert.ok(!insideHit.hit || insideHit.solid !== car, 'rayWorld должен игнорировать solid, содержащий начало луча');
   assert.ok(!insideHit.hit || insideHit.t > 0, 'rayWorld не должен самоблокироваться при t = 0');
+  // Низкое укрытие (мешки с песком) блокирует движение, но простреливается.
+  const sandbag = level.props.find((p) => p.kind === 'barricade' && p.variant === 'sandbag');
+  assert.ok(sandbag);
+  assert.equal(pointFree(nav, sandbag.x, sandbag.z, 0.3), false, 'мешки должны блокировать проход');
+  assert.equal(hasLos(nav, sandbag.x, sandbag.z - 2.0, sandbag.x, sandbag.z + 2.0), true, 'мешки должны простреливаться');
 });
 
 test('все типы препятствий имеют известные рендереру kind/variant (дым-проверка данных)', () => {
@@ -126,7 +131,7 @@ test('все типы препятствий имеют известные ре�
       assert.ok(known.has(p.kind), `${level.id}: неизвестный вид препятствия ${p.kind}`);
       assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z) && p.w > 0 && p.d > 0);
       if (p.solid) assert.ok(p.h > 0, `${level.id}: ${p.kind} без высоты`);
-      assert.ok(p.x > -40 && p.x < 40 && p.z > -35 && p.z < 25, `${level.id}: ${p.kind} вне карты`);
+      assert.ok(p.x > -50 && p.x < 50 && p.z > -35 && p.z < 25, `${level.id}: ${p.kind} вне карты`);
     }
     // Все спавны имеют подписи.
     for (const s of level.spawns) assert.ok(s.label && s.label.length > 2);

@@ -1379,20 +1379,25 @@ function addBackdrop(ctx) {
       ? ['#162126', '#1a272c', '#132025', '#1d2b31']
       : ['#192329', '#1c282f', '#162127', '#202b31'];
   const blocks = [];
+  const spanMinX = Math.min(-33, level.bounds.minX - 12);
+  const spanMaxX = Math.max(33, level.bounds.maxX + 12);
+  const countNorth = Math.max(8, Math.ceil((spanMaxX - spanMinX) / 9.2));
   // Дальний северный ряд.
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < countNorth; i += 1) {
     const bw = 7 + rng() * 5;
-    const bx = -33 + i * 9.2 + rng() * 2;
+    const bx = spanMinX + i * 9.2 + rng() * 2;
     const bh = 14 + rng() * 9;
     blocks.push({ x: bx, z: -27.5 - rng() * 2.5, w: bw, d: 7 + rng() * 3, h: bh + (isHospital && i >= 3 && i <= 4 ? 4 : 0) });
   }
+  const sideL = Math.min(-34, level.bounds.minX - 13);
+  const sideR = Math.max(34, level.bounds.maxX + 13);
   // Боковые кварталы.
-  blocks.push({ x: -34, z: -11, w: 10, d: 16, h: 17 });
-  blocks.push({ x: -35, z: 7, w: 9, d: 12, h: 12 });
-  blocks.push({ x: 34, z: -10, w: 10, d: 17, h: 19 });
-  blocks.push({ x: 35, z: 7, w: 9, d: 12, h: 13 });
-  blocks.push({ x: -28, z: 15, w: 11, d: 7, h: 9 });
-  blocks.push({ x: 28, z: 15, w: 11, d: 7, h: 10 });
+  blocks.push({ x: sideL, z: -11, w: 10, d: 16, h: 17 });
+  blocks.push({ x: sideL - 1, z: 7, w: 9, d: 12, h: 12 });
+  blocks.push({ x: sideR, z: -10, w: 10, d: 17, h: 19 });
+  blocks.push({ x: sideR + 1, z: 7, w: 9, d: 12, h: 13 });
+  blocks.push({ x: sideL + 6, z: 15, w: 11, d: 7, h: 9 });
+  blocks.push({ x: sideR - 6, z: 15, w: 11, d: 7, h: 10 });
 
   for (let bi = 0; bi < blocks.length; bi += 1) {
     const b = blocks[bi];

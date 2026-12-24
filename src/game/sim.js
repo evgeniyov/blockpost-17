@@ -227,7 +227,13 @@ export class Simulation {
       op.aiAbilityTimer = 2.2 + i * 0.45;
     }
     this.flow.timer = 0;
-    this.emit('waveStart', { wave: n, total: comp.total, boss: comp.boss, bossTier: comp.bossTier });
+    this.emit('waveStart', {
+      wave: n,
+      total: comp.total,
+      boss: comp.boss,
+      bossTier: comp.bossTier,
+      modifier: comp.modifier || null,
+    });
   }
 
   endWave() {
@@ -267,7 +273,8 @@ export class Simulation {
       }
     }
 
-    const bonus = Math.round(waveClearBonus(s.wave) * s.level.modifiers.scrapMult);
+    const modMult = s.waveInfo?.modifier?.scrapBonus || 1;
+    const bonus = Math.round(waveClearBonus(s.wave) * s.level.modifiers.scrapMult * modMult);
     s.scrap += bonus;
     s.totalScrapEarned += bonus;
     this.emit('waveClear', {
@@ -430,6 +437,12 @@ export class Simulation {
       attackAnim: 0,
       fireCooldown: 0.7 + this.rng() * 0.9,
       slamCooldown: 1.4,
+      summonTimer: isBoss ? 8.0 : 0,
+      barrageTimer: isBoss ? 2.8 : 0,
+      chargeTimer: isBoss ? 3.4 : 0,
+      chargeTime: 0,
+      chargeDirX: 0,
+      chargeDirZ: 0,
       windup: 0,
       windupMax: 0,
       facing: face,
@@ -446,8 +459,24 @@ export class Simulation {
     s.enemies.push(enemy);
     if (isBoss) {
       s.boss = enemy;
-      this.emit('spawn', { id: enemy.id, enemyType: type, x: enemy.x, z: enemy.z, boss: true, bossTier: s.waveInfo?.bossTier || 1 });
-      this.emit('bossRoar', { id: enemy.id, x: enemy.x, z: enemy.z, bossTier: s.waveInfo?.bossTier || 1 });
+      this.emit('spawn', {
+        id: enemy.id,
+        enemyType: type,
+        x: enemy.x,
+        z: enemy.z,
+        boss: true,
+        bossTier: s.waveInfo?.bossTier || 1,
+        bossName: enemy.bossName,
+        bossArchetype: enemy.bossArchetype,
+      });
+      this.emit('bossRoar', {
+        id: enemy.id,
+        x: enemy.x,
+        z: enemy.z,
+        bossTier: s.waveInfo?.bossTier || 1,
+        bossName: enemy.bossName,
+        bossSubtitle: enemy.bossSubtitle,
+      });
     } else {
       this.emit('spawn', { id: enemy.id, enemyType: type, x: enemy.x, z: enemy.z, boss: false });
     }
@@ -994,7 +1023,10 @@ export class Simulation {
         hitEnemy = true;
         hits += 1;
         const mult = enemy.boss || enemy.type === 'brute' ? heavyMult : 1;
-        this.applyDamage(enemy, baseDamage * mult, {
+        const critChance =
+          weapon.id === 'sniper' ? 0.3 : weapon.id === 'plasma' ? 0.24 : weapon.id === 'carbine' ? 0.22 : 0.1;
+        const crit = source === 'op' && this.rng() < critChance;
+        this.applyDamage(enemy, baseDamage * mult * (crit ? 1.55 : 1), {
           source: source === 'op' ? 'weapon' : 'ai',
           sourceOpId: op.id,
           dirX: dx,
@@ -1002,6 +1034,7 @@ export class Simulation {
           knockback: weapon.knockback,
           weaponId: weapon.id,
           byPlayer: source === 'op',
+          crit,
         });
       }
       if (!hitEnemy && world.hit) endT = Math.max(0.05, world.t);
@@ -1065,6 +1098,24 @@ export class Simulation {
       enemy.hp = 0;
       enemy.dead = true;
       killed = true;
+    } else if (enemy.boss && !enemy.enraged && enemy.hp <= enemy.maxHp * 0.5) {
+      // Фаза 2 босса: ярость, ускорение и вызов двух бегунов.
+      enemy.enraged = true;
+      enemy.speed *= 1.25;
+      if (enemy.slam) enemy.slam = { ...enemy.slam, cooldown: Math.max(2.4, enemy.slam.cooldown * 0.72) };
+      this.emit('bossRoar', {
+        id: enemy.id,
+        x: enemy.x,
+        z: enemy.z,
+        wave: s.wave,
+        enraged: true,
+        bossName: enemy.bossName,
+      });
+      for (let i = 0; i < 2; i += 1) {
+        this.spawnEnemy('runner', false);
+        s.waveTotal += 1;
+        s.waveRemaining += 1;
+      }
     }
     this.emit('hit', {
       enemyId: enemy.id,
@@ -1077,6 +1128,7 @@ export class Simulation {
       maxHp: enemy.maxHp,
       killed,
       boss: !!enemy.boss,
+      crit: !!opts.crit,
       source: opts.source || 'weapon',
       sourceOpId: opts.sourceOpId || null,
       byPlayer: !!opts.byPlayer,
@@ -1092,6 +1144,34 @@ export class Simulation {
     if (enemy.boss) {
       s.bossKills += 1;
       if (s.boss === enemy) s.boss = null;
+    }
+    if (enemy.type === 'bomber' && !enemy._exploded) {
+      enemy._exploded = true;
+      const r = enemy.explodeRadius || 3.0;
+      const opDmg = enemy.explodeDamage || 30;
+      const foeDmg = enemy.explodeFriendlyDamage || 90;
+      this.emit('explosion', { x: enemy.x, z: enemy.z, radius: r, sourceOpId: opts.sourceOpId || null });
+      for (const op of s.operatives) {
+        if (op.downed) continue;
+        const d = Math.hypot(op.x - enemy.x, op.z - enemy.z);
+        if (d <= r + 0.35) {
+          const falloff = 1 - 0.45 * Math.min(1, d / r);
+          this.damageOperative(op, opDmg * falloff, { type: 'bomber', enemyId: enemy.id });
+          if (s.phase === 'defeat') break;
+        }
+      }
+      for (const other of s.enemies) {
+        if (other.dead || other.id === enemy.id) continue;
+        const d = Math.hypot(other.x - enemy.x, other.z - enemy.z);
+        if (d <= r + other.radius) {
+          const falloff = 1 - 0.4 * Math.min(1, d / (r + other.radius));
+          this.applyDamage(other, foeDmg * falloff, {
+            source: 'explosion',
+            sourceOpId: opts.sourceOpId || null,
+            byPlayer: !!opts.byPlayer,
+          });
+        }
+      }
     }
     const scrap = Math.round(enemy.scrap * s.level.modifiers.scrapMult);
     s.scrap += scrap;
@@ -1355,7 +1435,12 @@ export class Simulation {
     for (const op of living) {
       const d = Math.hypot(op.x - enemy.x, op.z - enemy.z);
       const wobble = 1 + 0.14 * Math.sin(enemy.id * 1.73 + op.x * 0.31);
-      const score = d * wobble;
+      let score = d * wobble;
+      if (enemy.targetsBackline) {
+        // Ловкач охотится за тыловыми и ранеными бойцами (снайпер, медик).
+        if (op.id === 'osa' || op.id === 'pill') score *= 0.62;
+        score *= 0.72 + 0.28 * (op.hp / Math.max(1, op.maxHp));
+      }
       if (score < bestScore) {
         bestScore = score;
         best = op;
@@ -1466,6 +1551,84 @@ export class Simulation {
       const dist = Math.hypot(dx, dz) || 0.001;
       const dirX = dx / dist;
       const dirZ = dz / dist;
+
+      // Уникальные механики боссов: подкрепления, веер кислоты (Матка) и рывок (Таран).
+      if (enemy.boss) {
+        // Периодический вызов свиты, чтобы босс не оставался в одиночку в углу.
+        if (enemy.summonInterval > 0) {
+          enemy.summonTimer -= dt;
+          if (enemy.summonTimer <= 0) {
+            enemy.summonTimer = enemy.enraged ? enemy.summonInterval * 0.72 : enemy.summonInterval;
+            const nonBossAlive = s.enemies.filter((e) => !e.dead && !e.boss).length;
+            if (nonBossAlive < 8 && Array.isArray(enemy.summons)) {
+              for (const subType of enemy.summons) {
+                if (s.enemies.filter((e) => !e.dead).length >= this.maxAlive()) break;
+                this.spawnEnemy(subType, false);
+                s.waveTotal += 1;
+                s.waveRemaining += 1;
+              }
+            }
+          }
+        }
+
+        // Чумная Матка: веер из 5 кислотных снарядов.
+        if (enemy.barrageCooldown > 0) {
+          enemy.barrageTimer -= dt;
+          if (enemy.barrageTimer <= 0 && dist <= 17 && hasLos(this.nav, enemy.x, enemy.z, target.x, target.z, 0.4)) {
+            enemy.barrageTimer = enemy.enraged ? enemy.barrageCooldown * 0.75 : enemy.barrageCooldown;
+            const count = enemy.barrageCount || 5;
+            const baseA = Math.atan2(dirX, dirZ);
+            const spread = 0.22;
+            const speed = 9.0;
+            for (let i = 0; i < count; i += 1) {
+              const a = baseA + (i - (count - 1) / 2) * spread;
+              const vx = Math.sin(a) * speed;
+              const vz = Math.cos(a) * speed;
+              const proj = {
+                id: s.nextId++,
+                kind: 'glob',
+                x: enemy.x + Math.sin(a) * 1.1,
+                z: enemy.z + Math.cos(a) * 1.1,
+                vx,
+                vz,
+                radius: 0.46,
+                damage: enemy.projectileDamage || 14,
+                ttl: 2.8,
+                ownerId: enemy.id,
+              };
+              s.projectiles.push(proj);
+            }
+            this.emit('spit', { id: enemy.id, enemyId: enemy.id, fromX: enemy.x, fromZ: enemy.z, toX: target.x, toZ: target.z });
+          }
+        }
+
+        // Таран: стремительный рывок сквозь позиции отряда.
+        if (enemy.chargeCooldown > 0) {
+          if (enemy.chargeTime > 0) {
+            enemy.chargeTime -= dt;
+            enemy.facing = Math.atan2(enemy.chargeDirX, enemy.chargeDirZ);
+            this.moveEnemy(enemy, enemy.chargeDirX, enemy.chargeDirZ, enemy.chargeSpeed || 10.5, dt);
+            for (const op of s.operatives) {
+              if (op.downed) continue;
+              const od = Math.hypot(op.x - enemy.x, op.z - enemy.z);
+              if (od <= enemy.radius + 0.65 && enemy.attackCooldown <= 0) {
+                enemy.attackCooldown = 0.55;
+                this.damageOperative(op, enemy.damage * 1.15, { type: 'bossCharge', enemyId: enemy.id });
+                if (s.phase === 'defeat') return;
+              }
+            }
+            continue;
+          }
+          enemy.chargeTimer -= dt;
+          if (enemy.chargeTimer <= 0 && dist > 3.6 && dist < 13.5 && hasLos(this.nav, enemy.x, enemy.z, target.x, target.z, 0.5)) {
+            enemy.chargeTimer = enemy.enraged ? enemy.chargeCooldown * 0.72 : enemy.chargeCooldown;
+            enemy.chargeTime = enemy.chargeDuration || 0.65;
+            enemy.chargeDirX = dirX;
+            enemy.chargeDirZ = dirZ;
+            this.emit('bossWindup', { id: enemy.id, x: enemy.x, z: enemy.z, radius: 2.5 });
+          }
+        }
+      }
 
       // Замах босса.
       if (enemy.windup > 0) {

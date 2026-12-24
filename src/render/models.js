@@ -443,6 +443,8 @@ export function createEnemyModel(enemy) {
   const cfg = {
     walker: { scale: 1, torso: [0.62, 0.58, 0.36], leg: [0.24, 0.62, 0.26], arm: [0.2, 0.52, 0.22], head: [0.44, 0.42, 0.42], lean: 0.12, armPose: -1.32 },
     runner: { scale: 0.97, torso: [0.52, 0.56, 0.32], leg: [0.21, 0.7, 0.24], arm: [0.18, 0.56, 0.2], head: [0.4, 0.4, 0.4], lean: 0.34, armPose: -1.42 },
+    bomber: { scale: 1.04, torso: [0.68, 0.62, 0.46], leg: [0.24, 0.6, 0.26], arm: [0.2, 0.52, 0.22], head: [0.42, 0.4, 0.42], lean: 0.22, armPose: -1.05 },
+    stalker: { scale: 1.0, torso: [0.54, 0.62, 0.32], leg: [0.2, 0.74, 0.22], arm: [0.18, 0.62, 0.2], head: [0.4, 0.4, 0.4], lean: 0.38, armPose: -1.48 },
     brute: { scale: 1.2, torso: [0.96, 0.86, 0.56], leg: [0.34, 0.62, 0.36], arm: [0.32, 0.68, 0.34], head: [0.48, 0.44, 0.46], lean: 0.16, armPose: -1.18 },
     spitter: { scale: 1.06, torso: [0.7, 0.64, 0.48], leg: [0.24, 0.58, 0.26], arm: [0.19, 0.52, 0.22], head: [0.48, 0.42, 0.44], lean: 0.24, armPose: -0.85 },
     boss: { scale: 1.9, torso: [1.0, 0.92, 0.6], leg: [0.36, 0.66, 0.38], arm: [0.36, 0.78, 0.38], head: [0.5, 0.46, 0.48], lean: 0.14, armPose: -1.1 },
@@ -502,20 +504,39 @@ export function createEnemyModel(enemy) {
     }
     part(torso, 0.34 * S, 0.1 * S, 0.05 * S, 0, torsoH * 0.66 * S, 0.21 * S, glowMat, { cast: false });
   } else if (type === 'boss') {
-    // Броня «Мясника»: стальные пластины, красные трещины, шипы.
+    const bossAccent = mf.basic(pal.accent || '#ff4c3d');
     part(torso, 0.92 * S, 0.34 * S, 0.24 * S, 0, torsoH * 0.72 * S, cfg.torso[2] * 0.5 * S + 0.08, metal);
-    part(torso, 0.44 * S, 0.16 * S, 0.08 * S, 0, torsoH * 0.78 * S, cfg.torso[2] * 0.5 * S + 0.22, mf.basic('#ff4c3d'));
-    part(torso, 0.14 * S, 0.34 * S, 0.08 * S, 0, torsoH * 0.68 * S, cfg.torso[2] * 0.5 * S + 0.22, mf.basic('#ff4c3d'));
+    part(torso, 0.44 * S, 0.16 * S, 0.08 * S, 0, torsoH * 0.78 * S, cfg.torso[2] * 0.5 * S + 0.22, bossAccent);
+    part(torso, 0.14 * S, 0.34 * S, 0.08 * S, 0, torsoH * 0.68 * S, cfg.torso[2] * 0.5 * S + 0.22, bossAccent);
     for (const s of [-1, 1]) {
       part(torso, 0.42 * S, 0.26 * S, 0.42 * S, s * cfg.torso[0] * 0.48 * S, torsoH * 0.86 * S, 0, dark);
       part(torso, 0.36 * S, 0.12 * S, 0.48 * S, s * cfg.torso[0] * 0.5 * S, torsoH * 0.98 * S, 0, rust);
       part(torso, 0.14 * S, 0.32 * S, 0.14 * S, s * cfg.torso[0] * 0.56 * S, torsoH * 1.04 * S, -0.02, metal);
-      part(torso, 0.1 * S, 0.2 * S, 0.1 * S, s * cfg.torso[0] * 0.56 * S, torsoH * 1.18 * S, -0.02, mf.basic('#ff4c3d'));
-      // Красные прожилки на боках.
-      part(torso, 0.08 * S, 0.4 * S, 0.06 * S, s * cfg.torso[0] * 0.32 * S, torsoH * 0.42 * S, cfg.torso[2] * 0.5 * S + 0.02, mf.basic('#d93a2c'));
+      part(torso, 0.1 * S, 0.2 * S, 0.1 * S, s * cfg.torso[0] * 0.56 * S, torsoH * 1.18 * S, -0.02, bossAccent);
+      part(torso, 0.08 * S, 0.4 * S, 0.06 * S, s * cfg.torso[0] * 0.32 * S, torsoH * 0.42 * S, cfg.torso[2] * 0.5 * S + 0.02, bossAccent);
     }
-    // Цепь на поясе.
+    if (enemy.bossArchetype === 'matriarch') {
+      // Кислотные мешки на спине Матки.
+      for (const sx of [-0.34, 0, 0.34]) {
+        part(torso, 0.26 * S, 0.34 * S, 0.28 * S, sx * S, torsoH * 0.72 * S, -cfg.torso[2] * 0.5 * S - 0.14, bossAccent, { cast: false });
+      }
+    } else if (enemy.bossArchetype === 'juggernaut') {
+      // Тяжёлый таранный щит спереди.
+      part(torso, 1.06 * S, 0.54 * S, 0.18 * S, 0, torsoH * 0.62 * S, cfg.torso[2] * 0.5 * S + 0.26, metal);
+      part(torso, 0.84 * S, 0.12 * S, 0.08 * S, 0, torsoH * 0.62 * S, cfg.torso[2] * 0.5 * S + 0.36, bossAccent, { cast: false });
+    }
     part(body, 0.66 * S, 0.1 * S, 0.1 * S, 0.28 * S, torsoY + 0.2 * S, 0.32 * S, rust);
+  } else if (type === 'bomber') {
+    // Светящаяся канистра с реагентом на груди и спине.
+    const warnMat = mf.basic('#ff6b2b');
+    part(torso, 0.48 * S, 0.42 * S, 0.32 * S, 0, torsoH * 0.48 * S, cfg.torso[2] * 0.5 * S + 0.12, warnMat, { cast: false });
+    part(torso, 0.44 * S, 0.5 * S, 0.28 * S, 0, torsoH * 0.52 * S, -cfg.torso[2] * 0.5 * S - 0.12, warnMat, { cast: false });
+    part(torso, 0.16 * S, 0.16 * S, 0.16 * S, 0, torsoH * 0.86 * S, -cfg.torso[2] * 0.5 * S - 0.12, mf.basic('#ffe66b'), { cast: false });
+  } else if (type === 'stalker') {
+    // Тёмный плащ и алые лезвия-прожилки.
+    const crimson = mf.basic('#ff4778');
+    part(torso, 0.56 * S, 0.26 * S, 0.2 * S, 0, torsoH * 0.78 * S, -0.1 * S, dark);
+    part(torso, 0.12 * S, 0.42 * S, 0.06 * S, 0, torsoH * 0.48 * S, cfg.torso[2] * 0.5 * S + 0.03, crimson, { cast: false });
   } else if (type === 'runner') {
     // Капюшон и рваная толстовка.
     part(torso, 0.62 * S, 0.3 * S, 0.22 * S, 0, torsoH * 0.72 * S, 0.14 * S, shadeMat(mf, pal.cloth, 1.18));

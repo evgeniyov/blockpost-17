@@ -208,13 +208,13 @@ export function levelMiniSvg(level) {
   for (let gx = 0; gx <= w; gx += 20) out += `<path d="M${gx} 0V${h}" stroke="#1c2a2f" stroke-width="1" opacity=".55"/>`;
   for (let gy = 0; gy <= h; gy += 20) out += `<path d="M0 ${gy}H${w}" stroke="#1c2a2f" stroke-width="1" opacity=".55"/>`;
   // Дорога/двор.
-  if (level.id === 'avenue') {
-    out += `<rect x="${X(b.minX)}" y="${Z(-5.2)}" width="${(b.maxX - b.minX) * s}" height="${10.4 * s}" fill="#1d292e"/>`;
+  if (level.ground.road) {
+    out += `<rect x="${X(b.minX)}" y="${Z(level.ground.road.zMin)}" width="${(b.maxX - b.minX) * s}" height="${(level.ground.road.zMax - level.ground.road.zMin) * s}" fill="#1d292e"/>`;
     out += `<path d="M${X(b.minX)} ${Z(0)}H${X(b.maxX)}" stroke="#6f6f5c" stroke-width="1.4" stroke-dasharray="7 8" opacity=".7"/>`;
     for (const cw of level.ground.crosswalks || []) {
-      out += `<rect x="${X(cw.x - cw.w / 2)}" y="${Z(-4.8)}" width="${cw.w * s}" height="${9.6 * s}" fill="#3b474a" opacity=".8"/>`;
+      out += `<rect x="${X(cw.x - cw.w / 2)}" y="${Z(level.ground.road.zMin + 0.4)}" width="${cw.w * s}" height="${(level.ground.road.zMax - level.ground.road.zMin - 0.8) * s}" fill="#3b474a" opacity=".8"/>`;
     }
-  } else {
+  } else if (level.ground.courtyard) {
     const c = level.ground.courtyard;
     out += `<rect x="${X(c.minX)}" y="${Z(c.minZ)}" width="${(c.maxX - c.minX) * s}" height="${(c.maxZ - c.minZ) * s}" fill="#1e2e33" stroke="#3c5056" stroke-width="1"/>`;
     out += `<path d="M${X(-12)} ${Z(-10.8)}H${X(12)}" stroke="#ffb84a" stroke-width="2" opacity=".25" stroke-dasharray="4 6"/>`;

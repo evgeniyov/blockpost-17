@@ -6,6 +6,16 @@ const EPS = 1e-6;
 
 const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
 
+const LOW_COVER_KINDS = new Set(['barricade', 'barrel']);
+
+function propBlocksBullets(p) {
+  if (p.blocksBullets === false || p.lowCover === true) return false;
+  if (p.blocksBullets === true) return true;
+  if (LOW_COVER_KINDS.has(p.kind)) return false;
+  if (p.kind === 'crates' && (p.h || 0) <= 1.35) return false;
+  return true;
+}
+
 export function buildNav(level) {
   const solids = level.props
     .filter((p) => p.solid)
@@ -15,6 +25,7 @@ export function buildNav(level) {
       minZ: p.z - p.d / 2,
       maxZ: p.z + p.d / 2,
       kind: p.kind,
+      blocksBullets: propBlocksBullets(p),
       prop: p,
     }));
 
@@ -138,6 +149,7 @@ export function rayWorld(nav, ox, oz, dx, dz, maxDist) {
   let best = maxDist;
   let bestSolid = null;
   for (const s of nav.solids) {
+    if (!s.blocksBullets) continue;
     if (ox >= s.minX && ox <= s.maxX && oz >= s.minZ && oz <= s.maxZ) continue;
     let tmin = 0;
     let tmax = best;

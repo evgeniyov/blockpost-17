@@ -121,7 +121,10 @@ test('состав волн: детерминирован, растёт, бос�
   assert.equal(a.boss, false);
   assert.equal(a.counts.boss, 0);
   assert.equal(a.list.length, a.total);
-  assert.equal(a.total, a.counts.walker + a.counts.runner + a.counts.spitter + a.counts.brute);
+  assert.equal(
+    a.total,
+    a.counts.walker + a.counts.runner + a.counts.spitter + a.counts.bomber + a.counts.stalker + a.counts.brute,
+  );
   assert.equal(buildWave(1).counts.runner, 0);
   assert.equal(buildWave(1).counts.spitter, 0);
   assert.equal(buildWave(1).counts.brute, 0);
