@@ -1,12 +1,17 @@
 /* «Блокпост-17» — интерфейс полевого терминала: графит, кость, янтарь, аварийный красный. */
 
-@import '@fontsource/russo-one/400.css';
-@import '@fontsource/oswald/400.css';
-@import '@fontsource/oswald/500.css';
-@import '@fontsource/oswald/600.css';
-@import '@fontsource/oswald/700.css';
-@import '@fontsource/jetbrains-mono/400.css';
-@import '@fontsource/jetbrains-mono/600.css';
+@import '@fontsource/russo-one/cyrillic-400.css';
+@import '@fontsource/russo-one/latin-400.css';
+@import '@fontsource/oswald/cyrillic-400.css';
+@import '@fontsource/oswald/latin-400.css';
+@import '@fontsource/oswald/cyrillic-500.css';
+@import '@fontsource/oswald/latin-500.css';
+@import '@fontsource/oswald/cyrillic-600.css';
+@import '@fontsource/oswald/latin-600.css';
+@import '@fontsource/jetbrains-mono/cyrillic-400.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/cyrillic-600.css';
+@import '@fontsource/jetbrains-mono/latin-600.css';
 
 :root {
   --bg: #060b0e;
@@ -438,6 +443,7 @@ kbd {
   border-color: #ffe1a8;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(255, 160, 50, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55);
   clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 13px 100%, 0 calc(100% - 13px));
+  white-space: nowrap;
 }
 
 .btn-primary:hover {
@@ -2228,7 +2234,7 @@ kbd {
   width: min(1240px, 96vw);
   height: auto;
   max-height: 93vh;
-  min-height: 540px;
+  min-height: min(540px, 93vh);
   display: flex;
   flex-direction: column;
   background:
@@ -2518,9 +2524,9 @@ kbd {
 
 .hq-toast {
   position: absolute;
-  bottom: 76px;
+  top: 18px;
   left: 50%;
-  transform: translate(-50%, 8px);
+  transform: translate(-50%, -8px);
   background: #152128;
   border: 1px solid var(--line-amber);
   color: var(--ink);
@@ -2531,7 +2537,7 @@ kbd {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 8;
+  z-index: 12;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
 }
@@ -3187,7 +3193,7 @@ kbd {
 
 .wc-stat {
   display: grid;
-  grid-template-columns: 52px 1fr 38px;
+  grid-template-columns: 52px 1fr minmax(58px, auto);
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
@@ -3218,6 +3224,7 @@ kbd {
   color: var(--dim);
   text-align: right;
   font-size: 7px;
+  white-space: nowrap;
 }
 
 .wc-foot {
@@ -3569,6 +3576,14 @@ kbd {
   flex-wrap: wrap;
 }
 
+.defeat-actions .btn-primary,
+.pause-actions .btn-primary {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 /* Загрузка */
 .loading-screen {
   position: absolute;
@@ -3836,6 +3851,8 @@ kbd {
   }
   .boss-panel {
     top: 12px;
+    left: 53%;
+    width: min(310px, 26vw);
   }
   .banner {
     top: 20%;

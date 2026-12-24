@@ -138,6 +138,7 @@ export function rayWorld(nav, ox, oz, dx, dz, maxDist) {
   let best = maxDist;
   let bestSolid = null;
   for (const s of nav.solids) {
+    if (ox >= s.minX && ox <= s.maxX && oz >= s.minZ && oz <= s.maxZ) continue;
     let tmin = 0;
     let tmax = best;
     let hit = true;

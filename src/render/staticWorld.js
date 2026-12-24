@@ -1279,7 +1279,6 @@ function addBarrel(prop, ctx) {
     emis.box(x, 0.62, z - 0.42, 0.34, 0.12, 0.04, '#b7ff5c');
     solid.box(x, 1.04, z, 0.7, 0.1, 0.7, '#5a6a4a');
     solid.box(x, 1.14, z, 0.22, 0.1, 0.22, '#2c3234');
-    solid.box(x, 0.16, z, 0.8, 0.82, 0.8, '#2f4a33');
     ctx.glow(x, 0.8, z, '#b7ff5c', 2.4, 0.36, { flicker: true });
     ctx.groundGlow(x, z, '#9cff67', 3.8, 0.3);
     return;
@@ -1291,7 +1290,6 @@ function addBarrel(prop, ctx) {
   solid.box(x, 0.52, z, 0.78, 0.14, 0.78, '#30261f');
   solid.box(x, 0.9, z, 0.78, 0.18, 0.78, '#3c2d23');
   emis.box(x, 1.08, z, 0.56, 0.12, 0.56, '#ff7a2e');
-  solid.box(x, 1.08, z, 0.5, 0.04, 0.5, '#ffcf6a');
   ctx.glow(x, 1.55, z, '#ff8a3a', 3.8, 0.66, { flicker: true });
   ctx.groundGlow(x, z, '#ff8a3a', 5.4, 0.3, { flicker: true });
   ctx.firePoints.push({ x, z, y: 1.25 });
@@ -1430,8 +1428,8 @@ function addCheckpointSign(ctx) {
     // Табличка крепится с внешней стороны южного забора, чтобы её не перекрывали
     // столбы ограждения и нижняя кромка кадра.
     const z = 11.94;
-    solid.box(x - 2.3, 0, z + 0.04, 0.16, 1.55, 0.16, '#4c565a');
-    solid.box(x + 2.3, 0, z + 0.04, 0.16, 1.55, 0.16, '#4c565a');
+    solid.box(x - 2.3, 0, z - 0.16, 0.16, 1.55, 0.16, '#4c565a');
+    solid.box(x + 2.3, 0, z - 0.16, 0.16, 1.55, 0.16, '#4c565a');
     ctx.sign({
       text: 'БЛОКПОСТ-17 • КАРАНТИН',
       x,
@@ -1448,8 +1446,8 @@ function addCheckpointSign(ctx) {
   } else {
     const x = 5.7;
     const z = 11.44;
-    solid.box(x - 2.1, 0, z + 0.05, 0.14, 1.5, 0.14, '#4c565a');
-    solid.box(x + 2.1, 0, z + 0.05, 0.14, 1.5, 0.14, '#4c565a');
+    solid.box(x - 2.1, 0, z - 0.16, 0.14, 1.5, 0.14, '#4c565a');
+    solid.box(x + 2.1, 0, z - 0.16, 0.14, 1.5, 0.14, '#4c565a');
     ctx.sign({
       text: 'ПРОХОД ЗАКРЫТ',
       x,

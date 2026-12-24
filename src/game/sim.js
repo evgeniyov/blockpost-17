@@ -471,6 +471,13 @@ export class Simulation {
     }
 
     let allySlot = 0;
+    const living = s.operatives.filter((o) => !o.downed);
+    this.flow.timer -= dt;
+    if (this.flow.timer <= 0 && living.length > 0) {
+      this.rebuildFlow(living);
+      this.flow.timer = FLOW_INTERVAL;
+    }
+
     for (const op of s.operatives) {
       if (op.hitFlash > 0) op.hitFlash = Math.max(0, op.hitFlash - dt);
       if (op.fireCooldown > 0) op.fireCooldown = Math.max(0, op.fireCooldown - dt);
@@ -533,13 +540,22 @@ export class Simulation {
       const dz = desiredZ - op.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 0.5) {
+        let dirX = dx / dist;
+        let dirZ = dz / dist;
+        if (dist > 1.8 && !hasLos(this.nav, op.x, op.z, desiredX, desiredZ, 0.35)) {
+          const flow = this.getFlowFor(op, active);
+          if (flow) {
+            dirX = flow.x;
+            dirZ = flow.z;
+          }
+        }
         const step = Math.min(dist, ALLY_SPEED * dt);
-        const res = resolveCircle(this.nav, op.x + (dx / dist) * step, op.z + (dz / dist) * step, OP_RADIUS);
+        const res = resolveCircle(this.nav, op.x + dirX * step, op.z + dirZ * step, OP_RADIUS);
         op.x = res.x;
         op.z = res.z;
         op.moving = true;
-        op.moveX = dx / dist;
-        op.moveZ = dz / dist;
+        op.moveX = dirX;
+        op.moveZ = dirZ;
         op.walkPhase += dt * 9.5;
       } else {
         op.moving = false;
@@ -1136,11 +1152,6 @@ export class Simulation {
       this.triggerDefeat();
       return;
     }
-    this.flow.timer -= dt;
-    if (this.flow.timer <= 0) {
-      this.rebuildFlow(living);
-      this.flow.timer = FLOW_INTERVAL;
-    }
 
     const list = s.enemies.slice();
     for (const enemy of list) {
@@ -1344,8 +1355,7 @@ export class Simulation {
       } else if (enemy.type === 'spitter') {
         const los = hasLos(this.nav, enemy.x, enemy.z, target.x, target.z, 0.35);
         const prefer = enemy.preferRange ?? 9.5;
-        const minR = enemy.minRange ?? 5.5;
-        wantsMove = !los || dist > prefer + 0.8 || dist < minR;
+        wantsMove = !los || dist > prefer + 0.8;
       } else {
         const attackRange = enemy.radius + 0.55 + (enemy.reach ?? 0.65) * 0.55;
         wantsMove = dist > attackRange;
@@ -1536,22 +1546,49 @@ export class Simulation {
     const s = this.state;
     const active = this.activeOp;
     const keep = [];
+    const pickLowestInjured = (list) => {
+      let best = null;
+      let bestFrac = Infinity;
+      for (const o of list) {
+        if (o.downed || o.hp >= o.maxHp) continue;
+        const frac = o.hp / o.maxHp;
+        if (frac < bestFrac) {
+          bestFrac = frac;
+          best = o;
+        }
+      }
+      return best;
+    };
     for (const p of s.pickups) {
       p.ttl -= dt;
       if (p.ttl <= 0) continue;
-      if (active && !active.downed && Math.hypot(active.x - p.x, active.z - p.z) <= GAME.pickupRadius) {
+      let target = null;
+      const activeInRadius =
+        active && !active.downed && Math.hypot(active.x - p.x, active.z - p.z) <= GAME.pickupRadius;
+      if (activeInRadius) {
         if (active.hp < active.maxHp) {
-          const amount = Math.min(active.maxHp - active.hp, Math.round(active.maxHp * GAME.pickupHealFrac));
-          active.hp += amount;
-          this.emit('pickup', {
-            kind: p.kind,
-            opId: active.id,
-            x: p.x,
-            z: p.z,
-            amount: Math.round(amount),
-          });
-          continue;
+          target = active;
+        } else {
+          target = pickLowestInjured(s.operatives);
         }
+      }
+      if (!target) {
+        const inRadius = s.operatives.filter(
+          (o) => !o.downed && o.hp < o.maxHp && Math.hypot(o.x - p.x, o.z - p.z) <= GAME.pickupRadius,
+        );
+        target = pickLowestInjured(inRadius);
+      }
+      if (target) {
+        const amount = Math.min(target.maxHp - target.hp, Math.round(target.maxHp * GAME.pickupHealFrac));
+        target.hp += amount;
+        this.emit('pickup', {
+          kind: p.kind,
+          opId: target.id,
+          x: p.x,
+          z: p.z,
+          amount: Math.round(amount),
+        });
+        continue;
       }
       keep.push(p);
     }
@@ -1580,6 +1617,9 @@ export class Simulation {
     if (s.phase !== 'wave') return { ok: false, reason: 'phase' };
     if (op.abilityCooldown > 0) return { ok: false, reason: 'cooldown', remaining: op.abilityCooldown };
     const ability = op.def.ability;
+    if (ability.id === 'medkit' && !s.operatives.some((o) => o.downed || o.hp < o.maxHp)) {
+      return { ok: false, reason: 'full' };
+    }
     const tuning = ABILITY_TUNING[ability.id];
     const power = abilityPower(op, op.upgrades);
     const maxCd = abilityCooldown(op.def, op.upgrades);
@@ -1684,7 +1724,7 @@ export class Simulation {
         fireCooldown: 0.18,
         retarget: 0,
         targetId: null,
-        facing: Math.atan2(aimDz, aimDx) || op.facing,
+        facing: Math.atan2(dx, dz),
       };
       s.turrets.push(turret);
       this.emit('ability', {
@@ -1714,12 +1754,10 @@ export class Simulation {
       }
       candidates.sort((a, b2) => a.t - b2.t);
       const hits = [];
-      let endT = maxT;
+      const endT = maxT;
       for (const cand of candidates) {
         const enemy = cand.enemy;
         if (enemy.dead) continue;
-        endT = Math.min(maxT, Math.max(0.2, cand.t + enemy.radius * 0.4));
-        const nx = Math.sin(Math.atan2(dz, dx));
         this.applyDamage(enemy, tuning.damage * power, {
           source: 'ability',
           sourceOpId: op.id,

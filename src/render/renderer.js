@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { buildStaticWorld } from './staticWorld.js';
-import { getGlowTexture } from './voxel.js';
+import { getGlowTexture, disposeSignCache } from './voxel.js';
 import { Effects } from './effects.js';
 import {
   createOperativeModel,
@@ -55,6 +55,10 @@ const WEAPON_SHAKE = {
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const _raycaster = new THREE.Raycaster();
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _hit = new THREE.Vector3();
+const _v = new THREE.Vector3();
 
 export class GameRenderer {
   constructor(canvas, floatLayer) {
@@ -112,8 +116,26 @@ export class GameRenderer {
     this.waveBanner = null;
 
     this.resize = this.resize.bind(this);
+    this.onContextLost = (e) => {
+      e.preventDefault();
+    };
+    this.onContextRestored = () => {
+      this.resize();
+    };
     window.addEventListener('resize', this.resize);
+    this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     this.resize();
+  }
+
+  dispose() {
+    window.removeEventListener('resize', this.resize);
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.disposeWorld();
+    this.effects.clear();
+    disposeSignCache();
+    this.renderer.dispose();
   }
 
   resize() {
@@ -415,7 +437,8 @@ export class GameRenderer {
     });
     this.activeRing = new THREE.Mesh(ringGeo, activeMat);
     this.activeRing.rotation.x = -Math.PI / 2;
-    this.activeRing.position.y = 0.07;
+    this.activeRing.position.y = 0.115;
+    this.activeRing.renderOrder = 3;
     this.activeRing.visible = false;
     root.add(this.activeRing);
     this.disposables.push({ material: activeMat });
@@ -433,7 +456,8 @@ export class GameRenderer {
     });
     this.activeRingThin = new THREE.Mesh(thinGeo, thinMat);
     this.activeRingThin.rotation.x = -Math.PI / 2;
-    this.activeRingThin.position.y = 0.071;
+    this.activeRingThin.position.y = 0.117;
+    this.activeRingThin.renderOrder = 3;
     this.activeRingThin.visible = false;
     root.add(this.activeRingThin);
     this.disposables.push({ material: thinMat });
@@ -452,7 +476,8 @@ export class GameRenderer {
     for (const op of OPERATIVES) {
       const ring = new THREE.Mesh(ringGeo, downedMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.072;
+      ring.position.y = 0.119;
+      ring.renderOrder = 3;
       ring.visible = false;
       root.add(ring);
       this.downedRings.set(op.id, ring);
@@ -471,7 +496,8 @@ export class GameRenderer {
     });
     this.reviveRing = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.86, 40), reviveMat);
     this.reviveRing.rotation.x = -Math.PI / 2;
-    this.reviveRing.position.y = 0.074;
+    this.reviveRing.position.y = 0.121;
+    this.reviveRing.renderOrder = 3;
     this.reviveRing.visible = false;
     root.add(this.reviveRing);
     this.disposables.push({ material: reviveMat, geometry: this.reviveRing.geometry });
@@ -490,6 +516,7 @@ export class GameRenderer {
     });
     const r1 = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.36, 32), retMat);
     r1.rotation.x = -Math.PI / 2;
+    r1.renderOrder = 4;
     reticle.add(r1);
     const tickGeo = new THREE.BoxGeometry(1, 1, 1);
     for (const [dx, dz, w, d] of [
@@ -501,17 +528,20 @@ export class GameRenderer {
       const tick = new THREE.Mesh(tickGeo, retMat);
       tick.position.set(dx, 0, dz);
       tick.scale.set(w, 0.03, d);
+      tick.renderOrder = 4;
       reticle.add(tick);
     }
     const dot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.1), retMat);
     dot.position.y = 0;
+    dot.renderOrder = 4;
     reticle.add(dot);
-    reticle.position.y = 0.08;
+    reticle.position.y = 0.125;
+    reticle.renderOrder = 4;
     reticle.visible = false;
     root.add(reticle);
     this.reticle = reticle;
     this.reticleMat = retMat;
-    this.disposables.push({ material: retMat, geometry: r1.geometry }, { geometry: tickGeo });
+    this.disposables.push({ material: retMat, geometry: r1.geometry }, { geometry: tickGeo }, { geometry: dot.geometry });
 
     // Телеграф удара босса.
     const bossGroup = new THREE.Group();
@@ -527,6 +557,7 @@ export class GameRenderer {
     });
     const outer = new THREE.Mesh(new THREE.RingGeometry(0.93, 1.0, 64), bossMat);
     outer.rotation.x = -Math.PI / 2;
+    outer.renderOrder = 3;
     bossGroup.add(outer);
     const discMat = new THREE.MeshBasicMaterial({
       color: '#ff5a3c',
@@ -541,8 +572,10 @@ export class GameRenderer {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), discMat);
     disc.rotation.x = -Math.PI / 2;
     disc.position.y = 0.005;
+    disc.renderOrder = 3;
     bossGroup.add(disc);
-    bossGroup.position.y = 0.085;
+    bossGroup.position.y = 0.123;
+    bossGroup.renderOrder = 3;
     bossGroup.visible = false;
     root.add(bossGroup);
     this.bossTelegraph = bossGroup;
@@ -654,6 +687,7 @@ export class GameRenderer {
     for (const e of this.demo.zombies) disposeModel(e.model);
     for (const e of this.grenadeRings.values()) {
       if (this.worldRoot) this.worldRoot.remove(e.mesh);
+      e.mat.dispose();
     }
     this.ops.clear();
     this.enemies.clear();
@@ -767,8 +801,10 @@ export class GameRenderer {
     const sy = (Math.random() - 0.5) * this.shake * 0.4;
     this.camera.position.set(this.focus.x + sx, 24 + sy, this.focus.z + 17.5 + sx * 0.4);
     this.camera.lookAt(this.focus.x, 0.45, this.focus.z - 1.35);
-    this.camera.fov = 35;
-    this.camera.updateProjectionMatrix();
+    if (this.camera.fov !== 35) {
+      this.camera.fov = 35;
+      this.camera.updateProjectionMatrix();
+    }
 
     // Бойцы.
     for (const op of s.operatives) {
@@ -798,8 +834,8 @@ export class GameRenderer {
       const accent = active.def.color;
       this.activeRing.visible = true;
       this.activeRingThin.visible = true;
-      this.activeRing.position.set(active.x, 0.07, active.z);
-      this.activeRingThin.position.set(active.x, 0.071, active.z);
+      this.activeRing.position.set(active.x, 0.115, active.z);
+      this.activeRingThin.position.set(active.x, 0.117, active.z);
       this.activeRing.material.color.set(accent);
       const pulse = 1 + Math.sin(this.time * 3.6) * 0.045;
       this.activeRing.scale.setScalar(pulse);
@@ -811,7 +847,7 @@ export class GameRenderer {
       if (!ring) continue;
       if (op.downed) {
         ring.visible = true;
-        ring.position.set(op.x, 0.072, op.z);
+        ring.position.set(op.x, 0.119, op.z);
         const p = 0.86 + Math.sin(this.time * 5 + op.x) * 0.14;
         ring.scale.setScalar(p);
       } else {
@@ -824,7 +860,7 @@ export class GameRenderer {
         const op = s.operatives.find((o) => o.id === cand.opId);
         if (op) {
           this.reviveRing.visible = true;
-          this.reviveRing.position.set(op.x, 0.074, op.z);
+          this.reviveRing.position.set(op.x, 0.121, op.z);
           const prog = s.revive && s.revive.opId === op.id ? s.revive.progress : 0;
           this.reviveRing.scale.setScalar(0.9 + prog * 1.4 + Math.sin(this.time * 5) * 0.05);
           this.reviveRing.material.opacity = 0.45 + prog * 0.5;
@@ -837,7 +873,7 @@ export class GameRenderer {
     // Прицел.
     if (this.reticle) {
       this.reticle.visible = !active.downed;
-      this.reticle.position.set(s.lastAimX, 0.08, s.lastAimZ);
+      this.reticle.position.set(s.lastAimX, 0.125, s.lastAimZ);
       const firePulse = (this.firingTimers.get(active.id) || 0) / 0.12;
       this.reticle.scale.setScalar(1 - firePulse * 0.18 + Math.sin(this.time * 3) * 0.03);
       this.reticle.rotation.y = this.time * 0.25;
@@ -851,7 +887,7 @@ export class GameRenderer {
         const dur = boss.windupMax || 0.85;
         const prog = 1 - boss.windup / dur;
         this.bossTelegraph.visible = true;
-        this.bossTelegraph.position.set(boss.x, 0.086, boss.z);
+        this.bossTelegraph.position.set(boss.x, 0.123, boss.z);
         const radius = (boss.slam && boss.slam.radius) || (ENEMIES.boss.slam.radius);
         this.bossOuter.mesh.scale.setScalar(radius * (0.94 + Math.sin(this.time * 18) * 0.025));
         this.bossOuter.mat.opacity = 0.72 + prog * 0.28;
@@ -955,9 +991,9 @@ export class GameRenderer {
             mat.opacity = 0.8;
             const mesh = new THREE.Mesh(this.grenadeRingGeo, mat);
             mesh.rotation.x = -Math.PI / 2;
-            mesh.position.set(proj.targetX, 0.085, proj.targetZ);
+            mesh.position.set(proj.targetX, 0.128, proj.targetZ);
             mesh.scale.setScalar(proj.radius * 0.8);
-            mesh.renderOrder = 3;
+            mesh.renderOrder = 4;
             this.worldRoot.add(mesh);
             this.grenadeRings.set(proj.id, { mesh, mat, char: proj });
           }
@@ -1307,21 +1343,18 @@ export class GameRenderer {
   screenToGround(clientX, clientY) {
     const ndcX = (clientX / window.innerWidth) * 2 - 1;
     const ndcY = -(clientY / window.innerHeight) * 2 + 1;
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera({ x: ndcX, y: ndcY }, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const hit = new THREE.Vector3();
-    const ok = raycaster.ray.intersectPlane(plane, hit);
+    _raycaster.setFromCamera({ x: ndcX, y: ndcY }, this.camera);
+    const ok = _raycaster.ray.intersectPlane(_groundPlane, _hit);
     if (!ok) return null;
-    return { x: hit.x, z: hit.z };
+    return { x: _hit.x, z: _hit.z };
   }
 
   worldToScreen(x, y, z) {
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    _v.set(x, y, z).project(this.camera);
     return {
-      x: (v.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
-      visible: v.z > -1 && v.z < 1,
+      x: (_v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-_v.y * 0.5 + 0.5) * window.innerHeight,
+      visible: _v.z > -1 && _v.z < 1,
     };
   }
 

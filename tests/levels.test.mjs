@@ -92,6 +92,10 @@ test('лучи и укрытия: машина блокирует линию о�
   // Точка в машине не свободна.
   const car = level.props.find((p) => p.kind === 'car' && p.variant === 'sedan');
   assert.equal(pointFree(nav, car.x, car.z, 0.3), false);
+  // Луч, начинающийся внутри препятствия, игнорирует это препятствие.
+  const insideHit = rayWorld(nav, car.x, car.z, 0, -1, 20);
+  assert.ok(!insideHit.hit || insideHit.solid !== car, 'rayWorld должен игнорировать solid, содержащий начало луча');
+  assert.ok(!insideHit.hit || insideHit.t > 0, 'rayWorld не должен самоблокироваться при t = 0');
 });
 
 test('все типы препятствий имеют известные рендереру kind/variant (дым-проверка данных)', () => {

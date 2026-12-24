@@ -482,6 +482,19 @@ async function main() {
     await aimNearest();
     await page.waitForTimeout(100);
     check((await page.evaluate(() => window.__BP__.sim.getOp('pill').abilityCooldown)) <= 0.01, 'КД медпакета готов к волне 2');
+    const allFullBeforePill = await page.evaluate(() =>
+      window.__BP__.sim.state.operatives.every((o) => !o.downed && o.hp >= o.maxHp),
+    );
+    if (allFullBeforePill) {
+      await page.keyboard.press('KeyQ');
+      await page.waitForTimeout(140);
+      const cdAtFull = await page.evaluate(() => window.__BP__.sim.getOp('pill').abilityCooldown);
+      check(cdAtFull <= 0.01, 'Пилюля: при полном здоровье медпакет не тратит КД');
+      await page.evaluate(() => {
+        const b = window.__BP__.sim.getOp('bars');
+        b.hp = Math.max(1, b.maxHp - 35);
+      });
+    }
     await page.keyboard.press('KeyQ');
     await page.waitForTimeout(180);
     let cd = await page.evaluate(() => window.__BP__.sim.getOp('pill').abilityCooldown);

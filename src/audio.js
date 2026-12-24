@@ -814,6 +814,7 @@ export function createAudioManager(options = {}) {
   const graphNodes = [];
 
   let muted = typeof opts.muted === 'boolean' ? opts.muted : readStoredMuted(storageKey) === true;
+  let tabHidden = false;
   let disposed = false;
   let unlockPromise = null;
 
@@ -1411,7 +1412,7 @@ export function createAudioManager(options = {}) {
   // -------------------------------------------------------------------------
 
   function play(name, options) {
-    if (disposed || muted || !ctx || ctx.state !== 'running') return;
+    if (disposed || muted || tabHidden || !ctx || ctx.state !== 'running') return;
     // Только собственные ключи таблицы: имена вроде «constructor»/«toString» не должны
     // приниматься за звук. Неизвестные имена молча игнорируем.
     const def = typeof name === 'string' && Object.prototype.hasOwnProperty.call(SOUNDS, name) ? SOUNDS[name] : null;
@@ -2047,7 +2048,7 @@ export function createAudioManager(options = {}) {
   }
 
   function applyTheme() {
-    if (disposed || muted || !ctx || ctx.state !== 'running') return;
+    if (disposed || muted || tabHidden || !ctx || ctx.state !== 'running') return;
     if (activeTheme && activeTheme.name === desiredTheme) return;
     if (activeTheme) {
       const old = activeTheme;
@@ -2119,6 +2120,50 @@ export function createAudioManager(options = {}) {
       applyTheme(); // возвращаем запрошенную тему
     }
     return muted;
+  }
+
+  function setTabHidden(hidden) {
+    const next = !!hidden;
+    if (next === tabHidden || disposed) return;
+    tabHidden = next;
+    if (!ctx) return;
+
+    if (tabHidden) {
+      for (const [, t] of [...dyingThemes]) disposeTheme(t);
+      if (activeTheme) {
+        const t = activeTheme;
+        activeTheme = null;
+        disposeTheme(t);
+      }
+      for (const v of [...voices]) killVoice(v, 0.02);
+      if (ctx.state === 'running' && typeof ctx.suspend === 'function') {
+        try {
+          const p = ctx.suspend();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch {
+          /* ignore */
+        }
+      }
+    } else if (!muted) {
+      if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
+        try {
+          const p = ctx.resume();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (!disposed && !tabHidden && !muted && ctx && ctx.state === 'running') {
+                applyMuteGain();
+                applyTheme();
+              }
+            }).catch(() => {});
+          }
+        } catch {
+          /* ignore */
+        }
+      } else if (ctx.state === 'running') {
+        applyMuteGain();
+        applyTheme();
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -2223,6 +2268,7 @@ export function createAudioManager(options = {}) {
     toggleMuted: () => setMuted(!muted),
     setTheme,
     setIntensity,
+    setTabHidden,
     play,
     stopAll,
     dispose,

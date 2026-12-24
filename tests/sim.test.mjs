@@ -872,3 +872,74 @@ test('бой в высокую волну: стрельба, способнос�
     assert.ok(Number.isFinite(op.x) && Number.isFinite(op.z) && Number.isFinite(op.hp));
   }
 });
+
+test('способность «Медпакет» не уходит в КД при полном здоровье отряда', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  assert.equal(sim.selectOperative('pill'), true);
+  const pill = sim.getOp('pill');
+  assert.equal(pill.abilityCooldown, 0);
+  const res = sim.useAbility();
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'full');
+  assert.equal(pill.abilityCooldown, 0);
+});
+
+test('аптечка лечит раненого союзника: как в радиусе союзника, так и при подборе здоровым активным бойцом', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  silenceAll(sim);
+  const active = sim.activeOp;
+  const ally = sim.state.operatives.find((o) => o.id !== active.id);
+  ally.hp = Math.round(ally.maxHp * 0.4);
+  const before1 = ally.hp;
+
+  // Случай 1: здоровый активный боец наступает на аптечку — лечит самого раненого союзника.
+  sim.state.pickups.push({ id: 9901, kind: 'medkit', x: active.x, z: active.z, ttl: 10 });
+  step(sim, 0.05);
+  assert.equal(sim.state.pickups.length, 0);
+  assert.ok(ally.hp > before1);
+
+  // Случай 2: раненый союзник в радиусе аптечки (активный боец далеко) — подбирает сам.
+  ally.hp = Math.round(ally.maxHp * 0.3);
+  const before2 = ally.hp;
+  sim.state.pickups.push({ id: 9902, kind: 'medkit', x: ally.x, z: ally.z, ttl: 10 });
+  step(sim, 0.05);
+  assert.equal(sim.state.pickups.length, 0);
+  assert.ok(ally.hp > before2);
+});
+
+test('турель при установке смотрит в направлении прицела Math.atan2(dx, dz)', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  assert.equal(sim.selectOperative('shtyr'), true);
+  const shtyr = sim.activeOp;
+  const aimX = shtyr.x + 5;
+  const aimZ = shtyr.z + 2;
+  sim.setAim(aimX, aimZ);
+  const res = sim.useAbility();
+  assert.equal(res.ok, true);
+  assert.equal(sim.state.turrets.length, 1);
+  const dx = (aimX - shtyr.x) / Math.hypot(aimX - shtyr.x, aimZ - shtyr.z);
+  const dz = (aimZ - shtyr.z) / Math.hypot(aimX - shtyr.x, aimZ - shtyr.z);
+  assert.ok(Math.abs(sim.state.turrets[0].facing - Math.atan2(dx, dz)) < 1e-6);
+});
+
+test('зажатый в угол плевун при отступлении не телепортируется через unstickEnemy', () => {
+  const sim = makeSim('avenue');
+  enterWave(sim, 1);
+  silenceAll(sim);
+  const active = sim.activeOp;
+  const spitter = sim.spawnEnemy('spitter', false);
+  // Ставим плевуна у южной границы арены и активного бойца ближе minRange с прямой видимостью.
+  spitter.x = 0;
+  spitter.z = sim.nav.bounds.maxZ - 0.45;
+  spitter.fireCooldown = 1e9;
+  active.x = 0;
+  active.z = spitter.z - 2.5;
+  sim.drainEvents();
+
+  step(sim, 2.0);
+  assert.equal(spitter.stuckTime, 0, 'отступающий плевун не должен накапливать stuckTime');
+  assert.equal(spitter.lastUnstickAt, undefined, 'unstickEnemy не должен вызываться');
+});

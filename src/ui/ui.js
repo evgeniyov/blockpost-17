@@ -31,7 +31,7 @@ const fmtTime = (sec) => {
   const s = Math.max(0, Math.floor(sec));
   return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
 };
-const ROMAN = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 const WAVE_FLAVOR = [
   'Заражённые наступают со всех сторон',
@@ -134,6 +134,11 @@ export class GameUI {
       sfx('uiClick');
       this.cb.onPause();
     });
+    this.el.hudPause.innerHTML = iconSvg('pause');
+    $('res-scrap-icon').innerHTML = iconSvg('scrap');
+    $('res-kills-icon').innerHTML = iconSvg('skull');
+    $('res-time-icon').innerHTML = iconSvg('clock');
+    $('hq-scrap-icon').innerHTML = iconSvg('scrap');
 
     this.el.squadCards.addEventListener('click', (e) => {
       const card = e.target.closest('.squad-card');
@@ -1027,7 +1032,11 @@ export class GameUI {
     }
     for (const tab of ['squad', 'arsenal', 'shelter']) {
       const btn = this.el.hqTabs.querySelector(`[data-tab="${tab}"]`);
-      if (btn) btn.classList.toggle('active', this.hq.tab === tab);
+      if (btn) {
+        const isActive = this.hq.tab === tab;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      }
     }
     $('hq-count-squad').textContent = String(s.operatives.length);
     $('hq-count-arsenal').textContent = String(WEAPONS.length);

@@ -456,6 +456,32 @@ async function boot() {
       }
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    audio.unlock();
+    if (window.innerWidth <= 1040) {
+      if (app.mode === 'game') pauseGame();
+      return;
+    }
+    const activeTag = document.activeElement?.tagName;
+    const isInteractiveFocused =
+      activeTag === 'BUTTON' || activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (e.code === 'Enter' && !e.repeat && !isInteractiveFocused) {
+      if (app.mode === 'menu' || app.mode === 'defeat') {
+        e.preventDefault();
+        startRun(app.levelId);
+        return;
+      }
+      if (app.mode === 'hq') {
+        e.preventDefault();
+        startNextWave();
+        return;
+      }
+      if (app.mode === 'pause') {
+        e.preventDefault();
+        resumeGame();
+        return;
+      }
+    }
     if (app.mode !== 'game') return;
     if (MOVE_CODES.has(e.code) || e.code === 'KeyE') {
       app.keys.add(e.code);
@@ -464,6 +490,12 @@ async function boot() {
     }
     if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
+    if (e.code === 'Space') {
+      if (!isInteractiveFocused && app.sim?.state.phase === 'prep') {
+        app.sim.state.prepTimer = Math.min(app.sim.state.prepTimer, 0.05);
+      }
+      return;
+    }
     if (e.code.startsWith('Digit')) {
       const idx = Number(e.code.slice(5)) - 1;
       if (idx >= 0 && idx < 4) {
@@ -545,12 +577,21 @@ async function boot() {
     if (app.mode === 'game') pauseGame();
   });
   document.addEventListener('visibilitychange', () => {
+    audio.setTabHidden?.(document.hidden);
     if (document.hidden) {
       app.firing = false;
       app.keys.clear();
       if (app.mode === 'game') pauseGame();
     }
   });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth <= 1040 && app.mode === 'game') pauseGame();
+  });
+  for (const id of ['hud-pause', 'hud-sound', 'ability-btn']) {
+    $(id)?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+    });
+  }
   window.addEventListener('pointerdown', () => audio.unlock());
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -670,7 +711,12 @@ async function boot() {
         ui.closeHQ();
         app.mode = 'game';
       }
-      app.sim.state.wave = target - 1;
+      const s = app.sim.state;
+      s.enemies = [];
+      s.projectiles = [];
+      s.turrets = [];
+      s.pickups = [];
+      s.wave = target - 1;
       app.sim.beginWave(target);
       app.mode = 'game';
       app.intermissionWait = 0;
